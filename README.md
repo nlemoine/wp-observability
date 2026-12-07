@@ -1,5 +1,11 @@
 # wp-observability
 
+[![Latest Version](https://img.shields.io/github/release/nlemoine/wp-observability.svg?style=flat-square)](https://github.com/nlemoine/wp-observability/releases)
+[![Software License](https://img.shields.io/packagist/l/n5s/wp-observability.svg?style=flat-square)](https://packagist.org/packages/n5s/wp-observability)
+[![Build Status](https://img.shields.io/github/actions/workflow/status/nlemoine/wp-observability/qa.yml?style=flat-square&branch=main)](https://github.com/nlemoine/wp-observability/actions/workflows/qa.yml?query=branch%3Amain++)
+[![Code Coverage](https://img.shields.io/codecov/c/github/nlemoine/wp-observability/main?style=flat-square)](https://app.codecov.io/gh/nlemoine/wp-observability/)
+[![Total Downloads](https://img.shields.io/packagist/dt/n5s/wp-observability.svg?style=flat-square)](https://packagist.org/packages/n5s/wp-observability/stats)
+
 OpenTelemetry traces, metrics and logs for WordPress, sent to any OTLP backend. The package measures each request and WP-CLI run once, and hands the same data to that backend, a `Server-Timing` header and your browser RUM SDK. The data model follows OpenTelemetry, but the package does not depend on the OpenTelemetry SDK.
 
 ## Features
