@@ -1,0 +1,21 @@
+parameters:
+    level: max
+    treatPhpDocTypesAsCertain: false
+    paths:
+        - src/
+        - tools/
+    # WP-CLI's functions are not autoloaded: WP-CLI requires these files at boot.
+    scanFiles:
+        - vendor/wp-cli/wp-cli/php/utils.php
+        - vendor/wp-cli/wp-cli/php/dispatcher.php
+    phpat:
+        ignore_built_in_classes: true
+
+rules:
+    - n5s\WpObservability\Tools\PHPStan\DisallowedWordPressSymbolsRule
+
+services:
+    -
+        class: n5s\WpObservability\Tools\PHPStan\ArchitectureRules
+        tags:
+            - phpat.test

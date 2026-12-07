@@ -1,0 +1,12 @@
+processors:
+  transform:
+    metric_statements:
+      - statements:
+          - set(datapoint.time, Now())
+
+service:
+  pipelines:
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, transform, delta_to_cumulative]
+      exporters: [otlp_http]

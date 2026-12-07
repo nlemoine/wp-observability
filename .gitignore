@@ -1,0 +1,24 @@
+# Composer
+/vendor
+/composer.lock
+# The HTTP suite's site installs its own dependencies (composer test:http), into tmp/http/vendor
+/tests/fixtures/http/site/composer.lock
+
+# QA (local overrides of the .dist files)
+/phpstan.neon
+/phpcs.xml
+/phpunit.xml
+/phpunit.phpstan.xml
+/phpunit.http.xml
+/infection.json5
+/grumphp.yml
+/.phpunit.cache
+/tmp
+
+# Local-only material, never published
+/inspiration
+/.operator
+
+# Documentation site (docmd)
+/node_modules
+/site

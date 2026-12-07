@@ -1,0 +1,32 @@
+{
+    "name": "n5s/wp-observability-http-site",
+    "description": "The site of the HTTP suite: the package installed as a site installs it, with the PSR-18 client, Query Monitor, and Predis and symfony/cache for the Redis spool.",
+    "license": "MIT",
+    "type": "project",
+    "require": {
+        "art4/requests-psr18-adapter": "^1.4",
+        "johnbillion/query-monitor": "^4.1",
+        "n5s/wp-observability": "@dev",
+        "predis/predis": "^2.0 || ^3.0",
+        "symfony/cache": "^7.4 || ^8.0"
+    },
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../../../..",
+            "options": {
+                "symlink": true
+            }
+        }
+    ],
+    "minimum-stability": "dev",
+    "prefer-stable": true,
+    "config": {
+        "allow-plugins": false,
+        "platform": {
+            "php": "8.3.0"
+        },
+        "sort-packages": true,
+        "vendor-dir": "../../../../tmp/http/vendor"
+    }
+}

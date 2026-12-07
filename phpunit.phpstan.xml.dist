@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="vendor/autoload.php"
+         colors="true"
+         failOnRisky="true"
+         failOnNotice="true"
+         failOnWarning="true"
+         cacheDirectory=".phpunit.cache/phpstan">
+    <php>
+        <!-- PHPStan's container parses the WordPress stubs; the default 128M/256M is not enough, as for composer phpstan. -->
+        <ini name="memory_limit" value="-1"/>
+    </php>
+    <testsuites>
+        <testsuite name="PHPStan">
+            <directory>tests/PHPStan</directory>
+        </testsuite>
+    </testsuites>
+</phpunit>

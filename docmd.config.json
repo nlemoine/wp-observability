@@ -1,0 +1,146 @@
+{
+  "title": "WP Observability",
+  "src": "docs",
+  "out": "site",
+  "engine": "js",
+  "layout": {
+    "spa": true,
+    "sidebar": {
+      "collapsible": true,
+      "defaultCollapsed": false
+    },
+    "optionsMenu": {
+      "position": "sidebar-top",
+      "components": {
+        "search": true,
+        "themeSwitch": true
+      }
+    }
+  },
+  "theme": {
+    "name": "default",
+    "appearance": "system",
+    "codeHighlight": true
+  },
+  "autoTitleFromH1": true,
+  "navigation": [
+    {
+      "title": "Getting started",
+      "collapsible": false,
+      "children": [
+        {
+          "title": "Overview",
+          "path": "/"
+        },
+        {
+          "title": "Configuration",
+          "path": "/configuration/"
+        }
+      ]
+    },
+    {
+      "title": "Reading a trace",
+      "collapsible": false,
+      "children": [
+        {
+          "title": "Root span",
+          "path": "/root-span/"
+        },
+        {
+          "title": "Phases",
+          "path": "/phases/"
+        },
+        {
+          "title": "Detail spans",
+          "path": "/detail-spans/"
+        }
+      ]
+    },
+    {
+      "title": "Errors and logs",
+      "collapsible": false,
+      "children": [
+        {
+          "title": "Errors",
+          "path": "/errors/"
+        },
+        {
+          "title": "Logs",
+          "path": "/logs/"
+        },
+        {
+          "title": "Log channels",
+          "path": "/log-channels/"
+        }
+      ]
+    },
+    {
+      "title": "Metrics",
+      "collapsible": false,
+      "children": [
+        {
+          "title": "Metrics",
+          "path": "/metrics/"
+        }
+      ]
+    },
+    {
+      "title": "Instrumentation",
+      "collapsible": false,
+      "children": [
+        {
+          "title": "Instrumenting your own code",
+          "path": "/instrumentation/"
+        },
+        {
+          "title": "OpenTelemetry bridge",
+          "path": "/opentelemetry/"
+        }
+      ]
+    },
+    {
+      "title": "Browser",
+      "collapsible": false,
+      "children": [
+        {
+          "title": "Browser trace context",
+          "path": "/browser/"
+        },
+        {
+          "title": "Browser SDK recipes",
+          "path": "/browser-sdks/"
+        }
+      ]
+    },
+    {
+      "title": "Runtime",
+      "collapsible": false,
+      "children": [
+        {
+          "title": "WP-CLI",
+          "path": "/wp-cli/"
+        },
+        {
+          "title": "Trace propagation",
+          "path": "/propagation/"
+        },
+        {
+          "title": "Server-Timing",
+          "path": "/server-timing/"
+        },
+        {
+          "title": "End of request and failure containment",
+          "path": "/end-of-request/"
+        },
+        {
+          "title": "OpenTelemetry Collector",
+          "path": "/collector/"
+        },
+        {
+          "title": "Spool",
+          "path": "/spool/"
+        }
+      ]
+    }
+  ]
+}

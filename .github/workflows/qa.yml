@@ -1,0 +1,377 @@
+name: QA
+
+on:
+  push:
+    branches:
+      - main
+      - 0.x
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  php-versions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      versions: ${{ steps.versions.outputs.versions }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: composer.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - id: versions
+        uses: typisttech/php-matrix-action@73b41f402280305866c655b5a2485d5c9d7a36bc # v4.0.0
+
+  tests:
+    needs: php-versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: ${{ matrix.wp == 'trunk' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ${{ fromJson(needs.php-versions.outputs.versions) }}
+        wp: ['latest']
+        include:
+          - php: '8.4'
+            wp: 'trunk'
+          # The minimums the README states, PHP 8.3 and WordPress 6.9: blocking, unlike trunk.
+          - php: '8.3'
+            wp: '6.9'
+    name: PHP ${{ matrix.php }} | WP ${{ matrix.wp }}
+    # RedisSpool's server tests (tests/Support/RedisSpoolTestCase), which
+    # fail instead of skipping without it on CI.
+    services:
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 1s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      REDIS_HOST: 127.0.0.1:6379
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240  # 2.37.2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          extensions: redis
+      - uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda  # 4.0.0
+      # The Server-Timing locale test needs a locale with a comma decimal separator; GitHub's Ubuntu image ships none.
+      - run: sudo locale-gen fr_FR.UTF-8
+      # Unit suite without WordPress, then the PHPStan rule suite.
+      - run: composer test:unit
+      # Unit and Integration suites under the Mantle bootstrap, which installs WP_VERSION.
+      - run: composer test
+        env:
+          WP_VERSION: ${{ matrix.wp }}
+
+  # The OpenTelemetry bridge against the lowest open-telemetry/api the
+  # conflict in composer.json admits, with its context: the API alone is
+  # lowered, the rest stays at the latest. Only the bridge's tests, which
+  # run without WordPress.
+  opentelemetry-lowest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    name: OpenTelemetry API lowest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240  # 2.37.2
+        with:
+          php-version: '8.3'
+          coverage: none
+      - uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda  # 4.0.0
+      - run: composer require --dev --no-update 'open-telemetry/api:>=1.1'
+      - run: composer update open-telemetry/api open-telemetry/context --prefer-lowest
+      # Fails unless the API is the lowest version the conflict admits.
+      - run: |
+          # shellcheck disable=SC2016 # the dollars are PHP's, not the shell's
+          php -r 'require "vendor/autoload.php"; $version = Composer\InstalledVersions::getVersion("open-telemetry/api"); echo $version, PHP_EOL; exit($version === "1.1.0.0" ? 0 : 1);'
+      - run: vendor/bin/phpunit --bootstrap vendor/autoload.php tests/Unit/OpenTelemetry
+
+  # The Monolog processor and the Monolog handler on Monolog 3: Mantle
+  # pins Monolog 2, so it is removed before the install, and only the
+  # tests of the Monolog namespace run, without WordPress.
+  monolog-3:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    name: Monolog 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240  # 2.37.2
+        with:
+          php-version: '8.3'
+          coverage: none
+      - run: composer remove --dev --no-update mantle-framework/testkit
+      - run: composer require --dev --no-update 'monolog/monolog:^3.0'
+      - uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda  # 4.0.0
+      # Fails unless the installed Monolog is a 3.x.
+      - run: |
+          # shellcheck disable=SC2016 # the dollars are PHP's, not the shell's
+          php -r 'require "vendor/autoload.php"; $version = Composer\InstalledVersions::getVersion("monolog/monolog"); echo $version, PHP_EOL; exit(str_starts_with($version, "3.") ? 0 : 1);'
+      - run: vendor/bin/phpunit --bootstrap vendor/autoload.php tests/Unit/Monolog
+
+  # The dev dependency admits WP-CLI 2.12 and WP-CLI 3, and Composer
+  # installs the latest: every other job runs WP-CLI 3. This one lowers
+  # WP-CLI alone and runs the tests that load it: the hook seam, the
+  # collector, the flush command, and the real `wp` in child processes
+  # (under the Mantle bootstrap, whose WordPress their fixture borrows
+  # plugin.php from).
+  wp-cli-2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    name: WP-CLI 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240  # 2.37.2
+        with:
+          php-version: '8.3'
+          coverage: none
+      - run: composer require --dev --no-update 'wp-cli/wp-cli:^2.12'
+      - uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda  # 4.0.0
+      # Fails unless the installed WP-CLI is a 2.x.
+      - run: |
+          # shellcheck disable=SC2016 # the dollars are PHP's, not the shell's
+          php -r 'require "vendor/autoload.php"; $version = Composer\InstalledVersions::getVersion("wp-cli/wp-cli"); echo $version, PHP_EOL; exit(str_starts_with($version, "2.") ? 0 : 1);'
+      - run: vendor/bin/phpunit --filter 'WpCliRequestTest|WpCliCollectorTest|WpCliHooksTest|FlushCommandTest'
+
+  # RedisSpool on the oldest Predis and the oldest Redis it supports:
+  # Predis 2.0.0, the lowest the suggestion admits (the rest stays at
+  # the latest), and Redis 5.0, the first whose scripts may write after
+  # reading the server's clock. Both clients, on PHP 8.3; only the Redis
+  # spool's tests, which run without WordPress.
+  predis-2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    name: Predis 2 and Redis 5
+    services:
+      redis:
+        image: redis:5-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 1s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      REDIS_HOST: 127.0.0.1:6379
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240  # 2.37.2
+        with:
+          php-version: '8.3'
+          coverage: none
+          extensions: redis
+      - uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda  # 4.0.0
+      - run: composer require --dev --no-update 'predis/predis:^2.0'
+      - run: composer update predis/predis --prefer-lowest
+      # Fails unless Predis is the lowest version the suggestion admits.
+      - run: |
+          # shellcheck disable=SC2016 # the dollars are PHP's, not the shell's
+          php -r 'require "vendor/autoload.php"; $version = Composer\InstalledVersions::getVersion("predis/predis"); echo $version, PHP_EOL; exit($version === "2.0.0.0" ? 0 : 1);'
+      - run: vendor/bin/phpunit --bootstrap vendor/autoload.php tests/Unit/Spool/RedisSpoolTest.php tests/Unit/Spool/PhpRedisSpoolTest.php tests/Unit/Spool/PredisSpoolTest.php
+
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # RedisSpool's server tests (tests/Support/RedisSpoolTestCase), which
+    # fail instead of skipping without it on CI.
+    services:
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 1s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      REDIS_HOST: 127.0.0.1:6379
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240  # 2.37.2
+        with:
+          php-version: '8.4'
+          coverage: pcov
+          extensions: redis
+      - uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda  # 4.0.0
+      - run: php -d pcov.enabled=1 -d pcov.directory=src vendor/bin/phpunit --coverage-clover build/coverage.xml
+      - uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f  # v7.0.0
+        with:
+          files: build/coverage.xml
+        env:
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+  # Mutation testing on what a pull request changes, reported as GitHub
+  # annotations. The full run is a local pass (composer infection).
+  # infection:diff diffs against origin/$GITHUB_BASE_REF, the pull
+  # request's base branch, and mutates covered lines only.
+  # Pinned to PHP 8.4: on 8.5 the sqlite plugin writes deprecations to
+  # STDERR during the initial test run and Infection aborts.
+  mutation-tests:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # RedisSpool's server tests (tests/Support/RedisSpoolTestCase), which
+    # fail instead of skipping without it on CI.
+    services:
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 1s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      REDIS_HOST: 127.0.0.1:6379
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240  # 2.37.2
+        with:
+          php-version: '8.4'
+          coverage: pcov
+          extensions: redis
+      - uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda  # 4.0.0
+      - run: composer infection:diff
+
+  static-analysis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240  # 2.37.2
+        with:
+          php-version: '8.4'
+          coverage: none
+      - uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda  # 4.0.0
+      # Level max plus the layer rules (phpat and DisallowedWordPressSymbolsRule).
+      - run: composer phpstan
+      - run: composer rector
+
+  coding-standards:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240  # 2.37.2
+        with:
+          php-version: '8.4'
+          coverage: none
+      - uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda  # 4.0.0
+      - run: composer cs
+      - run: composer normalize --dry-run
+
+  # The HTTP suite (tests/Http): the package behind nginx with PHP-FPM
+  # and Apache mod_php in Docker, on the PHP 8.4 and WordPress 7.1 the
+  # Compose file defaults to, so no version is set here. The host's PHP
+  # only runs Composer and PHPUnit. Compose runs inside the steps: a
+  # service container cannot mount the fixtures of the repository.
+  # The images (about 850 MB) are pulled on every run, not cached; the
+  # site's packages are not cached either. The CI variable the runners
+  # set makes a missing Docker fail the suite instead of skipping it.
+  http:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240  # 2.37.2
+        with:
+          php-version: '8.4'
+          coverage: none
+      - uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda  # 4.0.0
+      # The fixtures' PHP is outside phpcs and Rector: PHP's own lint. The
+      # pipeline fails with any file (shell: bash sets pipefail).
+      - shell: bash
+        run: find tests/fixtures/http -name '*.php' -print0 | xargs -0 -n1 php -l
+      # The engine and Compose a failure may depend on (up --wait, bind mounts).
+      - run: |
+          docker version
+          docker compose version
+      # What Docker holds before the suite, for the last step. Nothing of
+      # another project runs here, so whatever is new later is the
+      # stack's, anonymous volumes included (they carry no project label).
+      # shell: bash sets pipefail: a listing that fails fails the step
+      # instead of shortening the list.
+      - id: docker-before
+        shell: bash
+        run: |
+          {
+            docker ps --all --format 'container {{.Names}}'
+            docker network ls --format 'network {{.Name}}'
+            docker volume ls --format 'volume {{.Name}}'
+          } | sort > "$RUNNER_TEMP/docker-before.txt"
+          cat "$RUNNER_TEMP/docker-before.txt"
+      # Installs the site's packages into tmp/http/vendor, starts the
+      # stack, installs WordPress and runs phpunit.http.xml.dist.
+      - id: http
+        run: composer test:http
+      # Only when the suite failed: each service's state and the end of
+      # its logs, then the owners and modes of the mounted paths, which
+      # the images' users (uids 82 and 33) read from a checkout of the
+      # runner's user. The project name comes from Compose::create(),
+      # the one place its rule is written.
+      - if: failure() && steps.http.outcome == 'failure'
+        run: |
+          set +e
+          project=$(php -r 'require "vendor/autoload.php"; echo n5s\WpObservability\Tests\Support\Compose::create()->getProjectName();')
+          compose=(docker compose --file tests/fixtures/http/compose.yaml --project-name "$project")
+          echo "Compose project: $project"
+          "${compose[@]}" ps --all
+          "${compose[@]}" logs --no-color --timestamps --tail 200
+          echo "umask $(umask), runner $(id)"
+          stat -c '%A %u:%g %n' src tmp/http/vendor tests/fixtures/http/* tests/fixtures/http/site/*
+      # Always, once the snapshot exists: the stop the README documents,
+      # then the proof that it left nothing, the one run of it on Linux.
+      - if: always() && steps.docker-before.outcome == 'success'
+        run: composer test:stop
+      - if: always() && steps.docker-before.outcome == 'success'
+        shell: bash
+        run: |
+          {
+            docker ps --all --format 'container {{.Names}}'
+            docker network ls --format 'network {{.Name}}'
+            docker volume ls --format 'volume {{.Name}}'
+          } | sort > "$RUNNER_TEMP/docker-after.txt"
+          left=$(comm -13 "$RUNNER_TEMP/docker-before.txt" "$RUNNER_TEMP/docker-after.txt")
+          if [ -n "$left" ]; then
+            echo "::error::Left by the HTTP suite after composer test:stop:"
+            echo "$left"
+            exit 1
+          fi
+          echo 'Nothing of the HTTP suite is left.'

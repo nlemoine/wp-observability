@@ -1,0 +1,8 @@
+The PHP files under api/, grown-method/, grown-parameter/, grown-abstract/
+and api-1.0/ are copies of type signatures from open-telemetry/api
+(https://github.com/opentelemetry-php/api) and open-telemetry/context
+(https://github.com/opentelemetry-php/context), versions 1.0.3 and 1.11.0,
+with their bodies removed or changed for the tests of the OpenTelemetry
+bridge. Those packages are Copyright The OpenTelemetry Authors and licensed
+under the Apache License, Version 2.0:
+https://www.apache.org/licenses/LICENSE-2.0

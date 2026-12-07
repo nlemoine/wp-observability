@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    The HTTP suite: real requests to WordPress behind nginx with PHP-FPM and Apache mod_php, in Docker
+    (tests/fixtures/http). Kept apart from phpunit.xml.dist so that composer test, composer qa and the pre-commit hook
+    never start Docker. Run it with composer test:http.
+-->
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="vendor/autoload.php"
+         colors="true"
+         executionOrder="random"
+         failOnRisky="true"
+         failOnNotice="true"
+         failOnWarning="true"
+         cacheDirectory=".phpunit.cache/http">
+    <testsuites>
+        <testsuite name="Http">
+            <directory>tests/Http</directory>
+        </testsuite>
+    </testsuites>
+</phpunit>

@@ -1,0 +1,33 @@
+# Pre-commit gate: the steps of `composer qa`, run through the composer scripts so the tool
+# invocations stay defined in one place (composer.json), plus the commit-message format.
+grumphp:
+    process_timeout: 300
+    tasks:
+        cs:
+            metadata: { task: composer_script }
+            script: cs
+            triggered_by: &qa_files [php, dist, json, json5, neon, xml, yml]
+        phpstan:
+            metadata: { task: composer_script }
+            script: phpstan
+            triggered_by: *qa_files
+        rector:
+            metadata: { task: composer_script }
+            script: rector
+            triggered_by: *qa_files
+        test_unit:
+            metadata: { task: composer_script }
+            script: test:unit
+            triggered_by: *qa_files
+        test:
+            metadata: { task: composer_script }
+            script: test
+            triggered_by: *qa_files
+        git_commit_message:
+            matchers:
+                'Conventional commit subject': '/^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9._-]+\))?!?: \S.*/'
+            multiline: false                  # ^ anchors to the start of the message, not of any body line
+            case_insensitive: false           # types stay lowercase
+            enforce_capitalized_subject: false
+            max_subject_width: 72
+            skip_on_merge_commit: true

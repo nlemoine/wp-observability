@@ -1,0 +1,17 @@
+{
+  "private": true,
+  "scripts": {
+    "docs:dev": "docmd dev",
+    "docs:build": "docmd build"
+  },
+  "devDependencies": {
+    "@docmd/core": "^0.10.1"
+  },
+  "packageManager": "pnpm@10.33.0",
+  "pnpm": {
+    "ignoredBuiltDependencies": [
+      "@docmd/engine-rust",
+      "esbuild"
+    ]
+  }
+}

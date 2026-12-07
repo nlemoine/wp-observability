@@ -1,0 +1,13 @@
+# Rector's embedded PHPStan loads Rector's own extension list, not phpstan/extension-installer's:
+# it rejects the phpat parameter of phpstan.neon.dist and would not see the WordPress stubs
+# without the include below. Rector ignores level and paths (it runs no PHPStan rule and finds
+# its files through rector.php), so only the type-inference setting is repeated.
+includes:
+    - vendor/szepeviktor/phpstan-wordpress/extension.neon
+
+parameters:
+    treatPhpDocTypesAsCertain: false
+    # WP-CLI's functions are not autoloaded: WP-CLI requires these files at boot.
+    scanFiles:
+        - vendor/wp-cli/wp-cli/php/utils.php
+        - vendor/wp-cli/wp-cli/php/dispatcher.php

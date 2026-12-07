@@ -1,0 +1,5 @@
+# bootstrapFiles, not scanFiles as in phpstan.neon.dist: a RuleTestCase ignores scanFiles, and WP-CLI's
+# functions are not autoloaded.
+parameters:
+    bootstrapFiles:
+        - ../../vendor/wp-cli/wp-cli/php/utils.php

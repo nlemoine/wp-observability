@@ -1,0 +1,85 @@
+{
+    "resourceMetrics": [
+        {
+            "resource": {
+                "attributes": [
+                    {"key": "service.name", "value": {"stringValue": "shop"}},
+                    {"key": "telemetry.sdk.name", "value": {"stringValue": "n5s/wp-observability"}},
+                    {"key": "telemetry.sdk.language", "value": {"stringValue": "php"}},
+                    {"key": "telemetry.sdk.version", "value": {"stringValue": "1.2.3"}}
+                ]
+            },
+            "scopeMetrics": [
+                {
+                    "scope": {"name": "n5s/wp-observability", "version": "1.2.3"},
+                    "metrics": [
+                        {
+                            "name": "http.server.request.duration",
+                            "unit": "s",
+                            "description": "Duration of HTTP server requests.",
+                            "histogram": {
+                                "aggregationTemporality": 1,
+                                "dataPoints": [
+                                    {
+                                        "startTimeUnixNano": "1795000020000000000",
+                                        "timeUnixNano": "1795000080000000000",
+                                        "count": "2",
+                                        "sum": 0.933,
+                                        "min": 0.183,
+                                        "max": 0.75,
+                                        "bucketCounts": ["0", "0", "0", "0", "0", "0", "1", "0", "1", "0", "0", "0", "0", "0", "0"],
+                                        "explicitBounds": [0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10],
+                                        "attributes": [
+                                            {"key": "wp.context", "value": {"stringValue": "front"}}
+                                        ]
+                                    }
+                                ]
+                            }
+                        },
+                        {
+                            "name": "wp.db.queries",
+                            "unit": "{query}",
+                            "sum": {
+                                "aggregationTemporality": 1,
+                                "isMonotonic": true,
+                                "dataPoints": [
+                                    {
+                                        "startTimeUnixNano": "1795000020000000000",
+                                        "timeUnixNano": "1795000080000000000",
+                                        "asInt": "42",
+                                        "attributes": [
+                                            {"key": "wp.context", "value": {"stringValue": "front"}}
+                                        ]
+                                    },
+                                    {
+                                        "startTimeUnixNano": "1795000020000000000",
+                                        "timeUnixNano": "1795000080000000000",
+                                        "asInt": "3",
+                                        "attributes": [
+                                            {"key": "wp.context", "value": {"stringValue": "admin"}}
+                                        ]
+                                    }
+                                ]
+                            }
+                        },
+                        {
+                            "name": "shop.order.amount",
+                            "sum": {
+                                "aggregationTemporality": 1,
+                                "isMonotonic": true,
+                                "dataPoints": [
+                                    {
+                                        "startTimeUnixNano": "1795000020000000000",
+                                        "timeUnixNano": "1795000080000000000",
+                                        "asDouble": 19.5,
+                                        "attributes": []
+                                    }
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

@@ -1,0 +1,63 @@
+# A real OpenTelemetry Collector (contrib distribution, for file_storage) running the configuration of
+# docs/collector.md, whose block tests/fixtures/docs/collector.yaml copies. Four differences, each marked below: the
+# reception on every interface of the container and the fake receiver as the backend, which stores what it forwards
+# with the source "collector"; encoding: json, since the fake receiver reads JSON; retry intervals of a fraction of a
+# second; the health_check extension the suite polls. The queue's directory is the named volume collector-storage,
+# which compose.yaml makes writable by the image's user. BACKEND_TOKEN comes from compose.yaml.
+extensions:
+  file_storage:
+    directory: /var/lib/otelcol/file_storage
+    create_directory: true
+  # Difference: the health check the suite polls from the host.
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+receivers:
+  otlp:
+    protocols:
+      http:
+        # Difference: in a container, every interface (the page: the loopback).
+        endpoint: 0.0.0.0:4318
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 256
+    spike_limit_mib: 64
+  delta_to_cumulative:
+    max_stale: 5m
+    max_streams: 10000
+
+exporters:
+  otlp_http:
+    # Difference: the fake receiver, under /collector.
+    endpoint: http://receiver:4318/collector
+    # Difference: JSON, which the fake receiver reads (the page: protobuf, the default). Gzip stays the default.
+    encoding: json
+    headers:
+      Authorization: "Bearer ${env:BACKEND_TOKEN}"
+    sending_queue:
+      storage: file_storage
+      queue_size: 5000
+    retry_on_failure:
+      # Difference: a fraction of a second (the page: 5s and 30s).
+      initial_interval: 100ms
+      max_interval: 500ms
+      max_elapsed_time: 0s
+
+service:
+  # Difference: health_check.
+  extensions: [file_storage, health_check]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter]
+      exporters: [otlp_http]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter]
+      exporters: [otlp_http]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, delta_to_cumulative]
+      exporters: [otlp_http]

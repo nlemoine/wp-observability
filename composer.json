@@ -1,0 +1,138 @@
+{
+    "name": "n5s/wp-observability",
+    "description": "OpenTelemetry traces, metrics and logs for WordPress, sent to any OTLP backend.",
+    "license": "MIT",
+    "type": "library",
+    "keywords": [
+        "wordpress",
+        "observability",
+        "opentelemetry",
+        "otlp",
+        "tracing",
+        "server-timing",
+        "otel",
+        "metrics",
+        "logging",
+        "apm"
+    ],
+    "authors": [
+        {
+            "name": "Nicolas Lemoine",
+            "email": "nico@n5s.dev",
+            "homepage": "https://n5s.dev/"
+        }
+    ],
+    "require": {
+        "php": ">=8.3",
+        "n5s/wp-hook-kit": "^1.0",
+        "psr/http-client": "^1.0",
+        "psr/http-factory": "^1.0",
+        "psr/http-message": "^1.1 || ^2.0",
+        "psr/log": "^2.0 || ^3.0",
+        "symfony/polyfill-time": "^1.33"
+    },
+    "require-dev": {
+        "colinodell/psr-testlogger": "^1.3",
+        "ergebnis/composer-normalize": "^2.48",
+        "infection/infection": "^0.35",
+        "mantle-framework/testkit": "^1.20",
+        "monolog/monolog": "^2.9 || ^3.0",
+        "nyholm/psr7": "^1.8",
+        "open-telemetry/api": "^1.11",
+        "open-telemetry/gen-otlp-protobuf": "^1.0",
+        "php-http/mock-client": "^1.6",
+        "phpat/phpat": "^0.12",
+        "phpro/grumphp": "^2.26",
+        "phpstan/extension-installer": "^1.4",
+        "phpstan/phpstan": "^2.1",
+        "phpunit/phpunit": "^12",
+        "predis/predis": "^2.0 || ^3.0",
+        "rector/rector": "^2.2",
+        "slevomat/coding-standard": "^8.22",
+        "syde/phpcs": "^1.0",
+        "symfony/cache": "^7.4 || ^8.0",
+        "symfony/error-handler": "^6.4 || ^7.0 || ^8.0",
+        "szepeviktor/phpstan-wordpress": "^2.0",
+        "wp-cli/wp-cli": "^2.12 || ^3.0"
+    },
+    "conflict": {
+        "open-telemetry/api": "<1.1"
+    },
+    "suggest": {
+        "ext-redis": "The Redis client Spool\\RedisSpool takes, beside Predis: the spool on a Redis server several web servers share (6.0 or later, Redis 5.0 or later).",
+        "ext-zlib": "Gzip compression of the OTLP exports (OTEL_EXPORTER_OTLP_COMPRESSION=gzip); without it the exports leave uncompressed.",
+        "art4/requests-psr18-adapter": "PSR-18 client over the WordPress Requests library, the recommended HTTP client for the OTLP exporter on WordPress (GPL-3.0-or-later).",
+        "monolog/monolog": "The site's own Monolog logger exports its records with the package's Monolog\\Handler, or gets their trace ids with Monolog\\TraceContextProcessor (2.9 or 3).",
+        "open-telemetry/api": "Code written against the OpenTelemetry API records into the package's trace when Bootstrap::withOpenTelemetry() is called (1.1 or later).",
+        "predis/predis": "The Redis client Spool\\RedisSpool takes, beside ext-redis: the spool on a Redis server several web servers share (2.0 or later, Redis 5.0 or later).",
+        "symfony/cache": "Spool\\RedisSpool::fromDsn() builds its Redis client from a DSN with it (7.4 or later)."
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true,
+    "autoload": {
+        "psr-4": {
+            "n5s\\WpObservability\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "n5s\\WpObservability\\Tests\\": "tests/",
+            "n5s\\WpObservability\\Tools\\PHPStan\\": "tools/phpstan/"
+        }
+    },
+    "config": {
+        "allow-plugins": {
+            "alleyinteractive/composer-wordpress-autoloader": true,
+            "dealerdirect/phpcodesniffer-composer-installer": true,
+            "ergebnis/composer-normalize": true,
+            "infection/extension-installer": true,
+            "php-http/discovery": false,
+            "phpro/grumphp": true,
+            "phpstan/extension-installer": true
+        },
+        "process-timeout": 1800,
+        "sort-packages": true
+    },
+    "scripts": {
+        "coverage": "@php -d pcov.enabled=1 -d pcov.directory=src vendor/bin/phpunit --coverage-text --coverage-html tmp/coverage/html",
+        "cs": "phpcs",
+        "cs:fix": "phpcbf",
+        "infection": "@php -d memory_limit=-1 vendor/bin/infection --threads=max --with-uncovered",
+        "infection:diff": "@php -d memory_limit=-1 vendor/bin/infection --threads=max --git-diff-base=origin/${GITHUB_BASE_REF:-0.x} --git-diff-lines --logger-github",
+        "phpstan": "@php -d memory_limit=-1 vendor/bin/phpstan analyse",
+        "qa": [
+            "@cs",
+            "@phpstan",
+            "@rector",
+            "@test:unit",
+            "@test"
+        ],
+        "rector": "rector process --dry-run",
+        "rector:fix": "rector process",
+        "test": "phpunit",
+        "test:http": [
+            "@composer install --working-dir=tests/fixtures/http/site --no-interaction --no-progress",
+            "@php vendor/bin/phpunit --configuration phpunit.http.xml.dist"
+        ],
+        "test:stop": "@php -r \"require 'vendor/autoload.php'; n5s\\\\WpObservability\\\\Tests\\\\Support\\\\Compose::create()->down();\"",
+        "test:unit": [
+            "@php -d memory_limit=-1 vendor/bin/phpunit --testsuite Unit --bootstrap vendor/autoload.php",
+            "phpunit --configuration phpunit.phpstan.xml.dist"
+        ]
+    },
+    "scripts-descriptions": {
+        "coverage": "Report line coverage (text summary plus an HTML report in tmp/coverage/html).",
+        "cs": "Check coding standards with PHP_CodeSniffer.",
+        "cs:fix": "Auto-fix coding standard violations.",
+        "infection": "Run mutation testing on the whole codebase.",
+        "infection:diff": "Run mutation testing on covered lines changed against origin/$GITHUB_BASE_REF (the pull request base), origin/0.x when unset.",
+        "phpstan": "Run static analysis (level max, layer rules included).",
+        "qa": "Run the full QA suite (cs, phpstan, rector dry-run, tests).",
+        "rector": "Preview Rector changes without writing them.",
+        "rector:fix": "Apply Rector changes.",
+        "test": "Run the Unit and Integration suites under the Mantle bootstrap (installs WordPress into tmp/wordpress on first run).",
+        "test:http": "Run the HTTP suite against WordPress behind nginx with PHP-FPM and Apache mod_php in Docker (needs Docker with Compose v2; pulls its images on the first run and leaves the stack running).",
+        "test:stop": "Remove the HTTP suite's Docker stack of this checkout (containers, network, volumes).",
+        "test:unit": "Run the Unit suite and the PHPStan rule suite without WordPress (two PHPUnit processes)."
+    }
+}

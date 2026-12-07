@@ -1,0 +1,35 @@
+// Run Infection on PHP 8.4: under 8.5 the sqlite integration plugin writes PDO deprecations to
+// STDERR and Infection aborts its initial test run.
+{
+    $schema: "vendor/infection/infection/resources/schema.json",
+    source: {
+        directories: ["src"],
+    },
+    tmpDir: "tmp/infection",
+    // The Mantle/WordPress bootstrap costs ~1s per process; leave headroom.
+    timeout: 30,
+    testFramework: "phpunit",
+    // The group "redis-config" changes settings of the whole Redis server (tests/Support/RedisSpoolTestCase): the
+    // mutants run in parallel processes on one server, so one process's setting would fail another's tests, and kill
+    // mutants by the wrong test. Excluded from the initial run and from every mutant's.
+    testFrameworkOptions: "--no-progress --exclude-group=redis-config",
+    logs: {
+        text: "tmp/infection/infection.log",
+        summary: "tmp/infection/summary.log",
+        html: "tmp/infection/infection.html",
+    },
+    mutators: {
+        "@default": true,
+    },
+    // Ratchet: two points below the measured baseline; raise it when escaped mutants get killed,
+    // never lower it to let a change pass. Baseline 2026-11-08 (PHP 8.4, 1096 mutants): MSI 94.34%,
+    // covered MSI 97.09%. Most of the 31 uncovered mutants sit in Bootstrap::finish() and the shutdown
+    // registration: they are covered by BootstrapShutdownTest in a child process, which Infection
+    // cannot see. Accepted, rather than a test-only API. Mutants of the random sampling draw are killed
+    // or not by chance, so the score moves by about 0.1 point between runs. Two known mutants of
+    // Bootstrap::createDetailCollectors() escape: `random() < rate` turned into `<=` in the SQL draw
+    // (it differs only when the draw equals the rate exactly), and the vendor directories replaced by
+    // `[]` (no in-process test has a Composer vendor directory inside a component directory).
+    minMsi: 92,
+    minCoveredMsi: 95,
+}

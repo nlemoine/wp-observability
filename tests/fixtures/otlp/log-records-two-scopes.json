@@ -1,0 +1,58 @@
+{
+    "resourceLogs": [
+        {
+            "resource": {
+                "attributes": [
+                    {"key": "service.name", "value": {"stringValue": "shop"}},
+                    {"key": "telemetry.sdk.name", "value": {"stringValue": "n5s/wp-observability"}},
+                    {"key": "telemetry.sdk.language", "value": {"stringValue": "php"}},
+                    {"key": "telemetry.sdk.version", "value": {"stringValue": "1.2.3"}}
+                ]
+            },
+            "scopeLogs": [
+                {
+                    "scope": {"name": "n5s/wp-observability", "version": "1.2.3"},
+                    "logRecords": [
+                        {
+                            "timeUnixNano": "1700000000100000000",
+                            "observedTimeUnixNano": "1700000000100000000",
+                            "severityNumber": 13,
+                            "severityText": "Warning",
+                            "body": {"stringValue": "Warning: Undefined array key \"x\""},
+                            "attributes": [
+                                {"key": "exception.type", "value": {"stringValue": "E_WARNING"}},
+                                {"key": "exception.message", "value": {"stringValue": "Undefined array key \"x\""}},
+                                {"key": "exception.stacktrace", "value": {"stringValue": "E_WARNING: Undefined array key \"x\" in wp-content/plugins/shop/shop.php:12\nStack trace:\n#0 index.php(17): checkout()\n#1 {main}"}},
+                                {"key": "code.file.path", "value": {"stringValue": "wp-content/plugins/shop/shop.php"}},
+                                {"key": "code.line.number", "value": {"intValue": "12"}},
+                                {"key": "log_count", "value": {"intValue": "3"}}
+                            ],
+                            "flags": 1,
+                            "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+                            "spanId": "00f067aa0ba902b7",
+                            "eventName": "exception"
+                        }
+                    ]
+                },
+                {
+                    "scope": {"name": "app"},
+                    "logRecords": [
+                        {
+                            "timeUnixNano": "1700000000050000000",
+                            "observedTimeUnixNano": "1700000000050000000",
+                            "severityNumber": 9,
+                            "severityText": "INFO",
+                            "body": {"stringValue": "Order {id} paid"},
+                            "attributes": [
+                                {"key": "order.id", "value": {"intValue": "42"}}
+                            ],
+                            "flags": 1,
+                            "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+                            "spanId": "00f067aa0ba902b7"
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

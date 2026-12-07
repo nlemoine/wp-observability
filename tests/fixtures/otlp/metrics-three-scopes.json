@@ -1,0 +1,82 @@
+{
+    "resourceMetrics": [
+        {
+            "resource": {
+                "attributes": [
+                    {"key": "service.name", "value": {"stringValue": "shop"}},
+                    {"key": "telemetry.sdk.name", "value": {"stringValue": "n5s/wp-observability"}},
+                    {"key": "telemetry.sdk.language", "value": {"stringValue": "php"}},
+                    {"key": "telemetry.sdk.version", "value": {"stringValue": "1.2.3"}}
+                ]
+            },
+            "scopeMetrics": [
+                {
+                    "scope": {"name": "n5s/wp-observability", "version": "1.2.3"},
+                    "metrics": [
+                        {
+                            "name": "shop.orders.placed",
+                            "unit": "{order}",
+                            "sum": {
+                                "aggregationTemporality": 1,
+                                "isMonotonic": true,
+                                "dataPoints": [
+                                    {
+                                        "timeUnixNano": "1795000000184000000",
+                                        "asInt": "2",
+                                        "attributes": []
+                                    }
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "scope": {"name": "acme/shop", "version": "1.2.0"},
+                    "metrics": [
+                        {
+                            "name": "shop.orders.placed",
+                            "unit": "By",
+                            "sum": {
+                                "aggregationTemporality": 1,
+                                "isMonotonic": true,
+                                "dataPoints": [
+                                    {
+                                        "timeUnixNano": "1795000000184000000",
+                                        "asInt": "5",
+                                        "attributes": [
+                                            {"key": "payment.method", "value": {"stringValue": "card"}}
+                                        ]
+                                    }
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "scope": {"name": "acme/importer"},
+                    "metrics": [
+                        {
+                            "name": "import.duration",
+                            "unit": "s",
+                            "histogram": {
+                                "aggregationTemporality": 1,
+                                "dataPoints": [
+                                    {
+                                        "timeUnixNano": "1795000000184000000",
+                                        "count": "1",
+                                        "sum": 42.5,
+                                        "min": 42.5,
+                                        "max": 42.5,
+                                        "bucketCounts": ["0", "0", "1", "0"],
+                                        "explicitBounds": [1, 10, 60],
+                                        "attributes": []
+                                    }
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

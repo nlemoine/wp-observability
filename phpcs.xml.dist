@@ -1,0 +1,80 @@
+<?xml version="1.0"?>
+<ruleset>
+    <rule ref="Syde-Extra" />
+
+    <config name="testVersion" value="8.3-" />
+
+    <file>./src</file>
+    <file>./tests</file>
+    <file>./tools</file>
+
+    <!-- Data and deliberately wrong code (PHPStan rule fixtures), not package code. -->
+    <exclude-pattern>tests/fixtures/*</exclude-pattern>
+    <!-- Global-namespace WordPress stubs for the unit suite. -->
+    <exclude-pattern>tests/Support/stubs/*</exclude-pattern>
+
+    <arg name="colors" />
+    <arg value="sp" />
+
+    <config name="ignore_warnings_on_exit" value="1" />
+
+    <!-- phpcs-variable-analysis keeps memory across files: no ceiling, as for PHPStan and Infection. -->
+    <ini name="memory_limit" value="-1" />
+
+    <!-- PSR-4 namespace configuration. -->
+    <rule ref="SlevomatCodingStandard.Files.TypeNameMatchesFileName">
+        <properties>
+            <property name="rootNamespaces" type="array">
+                <element key="src" value="n5s\WpObservability" />
+                <element key="tests" value="n5s\WpObservability\Tests" />
+                <element key="tests/Unit" value="n5s\WpObservability\Tests\Unit" />
+                <element key="tests/Integration" value="n5s\WpObservability\Tests\Integration" />
+                <element key="tests/Http" value="n5s\WpObservability\Tests\Http" />
+                <element key="tests/Support" value="n5s\WpObservability\Tests\Support" />
+                <element key="tools/phpstan" value="n5s\WpObservability\Tools\PHPStan" />
+            </property>
+        </properties>
+    </rule>
+
+    <rule ref="Syde-Extra">
+        <exclude name="Syde.Functions.FunctionLength.TooLong" />
+        <exclude name="Syde.Files.LineLength.TooLong" />
+        <exclude name="Syde.Classes.DisallowGetterSetter.GetterFound" />
+        <!-- Span, Tracer and Bootstrap are stateful by design; their setters are the API. -->
+        <exclude name="Syde.Classes.DisallowGetterSetter.SetterFound" />
+        <exclude name="Syde.NamingConventions.ElementNameMinimalLength.TooShort" />
+        <!-- readonly value objects expose public readonly properties. -->
+        <exclude name="SlevomatCodingStandard.Classes.ForbiddenPublicProperty.ForbiddenPublicProperty" />
+    </rule>
+
+    <!-- A constructor with two parameters or more has them one per line: a parameter added, removed or changed is a one-line diff. -->
+    <rule ref="SlevomatCodingStandard.Classes.RequireMultiLineMethodSignature">
+        <properties>
+            <property name="includedMethodPatterns" type="array">
+                <element value="/^__construct$/" />
+            </property>
+            <property name="minParametersCount" value="2" />
+        </properties>
+    </rule>
+    <!-- With the trailing comma, so that a parameter added at the end touches one line. -->
+    <rule ref="SlevomatCodingStandard.Functions.RequireTrailingCommaInDeclaration" />
+
+    <rule ref="SlevomatCodingStandard.Namespaces.AlphabeticallySortedUses"/>
+    <rule ref="SlevomatCodingStandard.Namespaces.UseDoesNotStartWithBackslash"/>
+    <rule ref="SlevomatCodingStandard.Namespaces.FullyQualifiedGlobalConstants"/>
+    <rule ref="SlevomatCodingStandard.Namespaces.FullyQualifiedGlobalFunctions">
+        <properties>
+            <property name="includeSpecialFunctions" value="true"/>
+        </properties>
+    </rule>
+
+    <!--
+        This is a library, not a plugin rendering a page: an exception message
+        never reaches a browser. Escaping one adds a WordPress dependency to a
+        pure-logic path and mangles the very identifier the message is meant to
+        name.
+    -->
+    <rule ref="WordPress.Security.EscapeOutput.ExceptionNotEscaped">
+        <severity>0</severity>
+    </rule>
+</ruleset>
