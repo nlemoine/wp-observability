@@ -409,7 +409,7 @@ final class SpanMetricsProcessorTest extends TestCase
 
     #[Test]
     #[DataProvider('counters')]
-    public function aCounterAddsTheRootsCountWithItsContextAlone(string $attribute, string $metric): void
+    public function aCounterAddsTheRootsCountWithItsContextAndItsName(string $attribute, string $metric): void
     {
         $this->processor->onEnd($this->span('GET single.post', [
             'http.request.method' => 'GET',
@@ -427,7 +427,7 @@ final class SpanMetricsProcessorTest extends TestCase
         $this->assertInstanceOf(Sum::class, $data);
         $this->assertTrue($data->monotonic);
         $this->assertSame(Temporality::Delta, $data->temporality);
-        $this->assertSame([[7, ['wp.context' => 'front']]], \array_map(
+        $this->assertSame([[7, ['wp.context' => 'front', 'wp.transaction.name' => 'GET single.post']]], \array_map(
             static fn (NumberDataPoint $point): array => [$point->value, $point->attributes->toArray()],
             $data->dataPoints,
         ));
@@ -452,32 +452,53 @@ final class SpanMetricsProcessorTest extends TestCase
         }
 
         $this->assertSame([
-            'wp.object_cache.hits' => [120, ['wp.context' => 'admin']],
-            'wp.object_cache.misses' => [15, ['wp.context' => 'admin']],
-            'wp.db.queries' => [33, ['wp.context' => 'admin']],
+            'wp.object_cache.hits' => [120, ['wp.context' => 'admin', 'wp.transaction.name' => 'GET']],
+            'wp.object_cache.misses' => [15, ['wp.context' => 'admin', 'wp.transaction.name' => 'GET']],
+            'wp.db.queries' => [33, ['wp.context' => 'admin', 'wp.transaction.name' => 'GET']],
         ], $values);
     }
 
     #[Test]
-    public function aCounterOfARootWithoutAContextHasNoAttribute(): void
+    public function aCounterOfARootWithoutAContextCarriesTheNameAlone(): void
     {
         $this->processor->onEnd($this->span('GET', ['http.request.method' => 'GET', 'wp.db.num_queries' => 2]));
 
         $data = $this->collect()['wp.db.queries']->data;
 
         $this->assertInstanceOf(Sum::class, $data);
-        $this->assertSame([], $data->dataPoints[0]->attributes->toArray());
+        $this->assertSame(['wp.transaction.name' => 'GET'], $data->dataPoints[0]->attributes->toArray());
     }
 
     #[Test]
-    public function aCounterOfARootWhoseContextIsNoStringHasNoAttribute(): void
+    public function aCounterHasOneSeriesPerContextAndName(): void
+    {
+        $this->processor->onEnd($this->span('GET single.post', ['http.request.method' => 'GET', 'wp.context' => 'front', 'wp.db.num_queries' => 12]));
+        $this->processor->onEnd($this->span('GET feed', ['http.request.method' => 'GET', 'wp.context' => 'front', 'wp.db.num_queries' => 3]));
+        $this->processor->onEnd($this->span('GET single.post', ['http.request.method' => 'GET', 'wp.context' => 'front', 'wp.db.num_queries' => 9]));
+        $this->processor->onEnd($this->span('GET single.post', ['http.request.method' => 'GET', 'wp.context' => 'rest', 'wp.db.num_queries' => 5]));
+
+        $data = $this->collect()['wp.db.queries']->data;
+
+        $this->assertInstanceOf(Sum::class, $data);
+        $this->assertSame([
+            [21, ['wp.context' => 'front', 'wp.transaction.name' => 'GET single.post']],
+            [3, ['wp.context' => 'front', 'wp.transaction.name' => 'GET feed']],
+            [5, ['wp.context' => 'rest', 'wp.transaction.name' => 'GET single.post']],
+        ], \array_map(
+            static fn (NumberDataPoint $point): array => [$point->value, $point->attributes->toArray()],
+            $data->dataPoints,
+        ));
+    }
+
+    #[Test]
+    public function aCounterOfARootWhoseContextIsNoStringCarriesTheNameAlone(): void
     {
         $this->processor->onEnd($this->span('GET', ['http.request.method' => 'GET', 'wp.context' => ['front'], 'wp.db.num_queries' => 2]));
 
         $data = $this->collect()['wp.db.queries']->data;
 
         $this->assertInstanceOf(Sum::class, $data);
-        $this->assertSame([], $data->dataPoints[0]->attributes->toArray());
+        $this->assertSame(['wp.transaction.name' => 'GET'], $data->dataPoints[0]->attributes->toArray());
     }
 
     /** @return iterable<string, array{mixed}> */

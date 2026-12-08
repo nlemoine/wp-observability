@@ -274,7 +274,7 @@ final class MetricsTest extends WebTestCase
         $this->assertSame($buckets, $point['bucketCounts'] ?? null, 'the bucket the limit closes');
     }
 
-    /** After a page that ran queries, each counter is the root's own count, as a delta monotonic sum with wp.context alone. */
+    /** After a page that ran queries, each counter is the root's own count, as a delta monotonic sum with wp.context and the root's name. */
     #[Test]
     #[DataProvider('servers')]
     public function theCountersAreTheRootsCounts(string $server): void
@@ -284,7 +284,8 @@ final class MetricsTest extends WebTestCase
         $this->assertSame(200, $this->request($server, 'GET', '/', ['metrics'], $parent)->getStatusCode());
 
         $requests = $this->waitFor($parent, $this->hasMetrics(...));
-        $rootAttributes = self::attributes(self::root(self::spans($requests), $parent));
+        $root = self::root(self::spans($requests), $parent);
+        $rootAttributes = self::attributes($root);
         $this->assertGreaterThan(0, $rootAttributes['wp.db.num_queries'] ?? 0, 'the page ran queries');
         foreach (self::COUNTERS as $name => [$attribute, $unit]) {
             $count = $rootAttributes[$attribute] ?? 0;
@@ -299,7 +300,7 @@ final class MetricsTest extends WebTestCase
             $this->assertCount(1, $points, $name);
             $this->assertIsArray($points[0]);
             $this->assertSame((string) $count, $points[0]['asInt'] ?? null, $name . ": the root's " . $attribute);
-            $this->assertSame(['wp.context' => 'front'], self::attributes($points[0]), $name);
+            $this->assertSame(['wp.context' => 'front', 'wp.transaction.name' => $root['name']], self::attributes($points[0]), $name);
             $this->assertArrayNotHasKey('startTimeUnixNano', $points[0], $name);
         }
     }

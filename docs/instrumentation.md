@@ -197,7 +197,7 @@ Observability::get()->addLogRecordProcessor(new MyLogRecordProcessor());
 Observability::get()->setTransactionName('shop.product', '/shop/{product}');
 ```
 
-The name is applied at the call and again at the end of the request, after the package's own naming; the last call wins. Give a route template, never a URL (one name per page). With [metrics](metrics.md#cardinality) on, each distinct name is one more series. The package's names start with the method (`GET single.post`); a name without one reads the same in the [transaction name meta](browser.md#the-transaction-name), which strips only the request's own method.
+The name is applied at the call and again at the end of the request, after the package's own naming; the last call wins. Give a route template, never a URL, which would make one name per page. With [metrics](metrics.md#cardinality) on, each distinct name adds a series to every request metric: six for one context, more on the duration, which also splits by method, status and route. The package's names start with the method (`GET single.post`); a name without one reads the same in the [transaction name meta](browser.md#the-transaction-name), which strips only the request's own method.
 
 ## Logging
 

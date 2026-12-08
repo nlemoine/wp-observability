@@ -213,7 +213,7 @@ final class SpanMetricsProcessorTest extends TestCase
         foreach ($this->collect() as $name => $metric) {
             if ($metric->data instanceof Sum) {
                 $this->assertCount(1, $metric->data->dataPoints);
-                $this->assertSame(['wp.context' => 'front'], $metric->data->dataPoints[0]->attributes->toArray());
+                $this->assertSame(['wp.context' => 'front', 'wp.transaction.name' => $root->name], $metric->data->dataPoints[0]->attributes->toArray());
                 $counts[$name] = $metric->data->dataPoints[0]->value;
             }
         }

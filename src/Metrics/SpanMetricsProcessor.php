@@ -27,8 +27,9 @@ use n5s\WpObservability\Trace\SpanProcessorInterface;
  * - php.cpu.time, a histogram in seconds of the php.cpu.time_ms OverviewCollector wrote on the root, only for a
  *   finite float above zero, with the attributes of php.memory.peak and the duration's boundaries: CPU time on one
  *   thread is at most the wall time, so both read on one scale.
- * - Three counters from what OverviewCollector wrote on the root, each only for an integer above zero, with wp.context
- *   alone.
+ * - Three counters from what OverviewCollector wrote on the root, each only for an integer above zero, with the
+ *   attributes of php.memory.peak: which page queries the database or reads the cache most, at one series each per
+ *   context and name.
  * - onEnd() never throws: every read is guarded, and the model is given only values that passed the guard.
  */
 final readonly class SpanMetricsProcessor implements SpanProcessorInterface
@@ -80,21 +81,22 @@ final readonly class SpanMetricsProcessor implements SpanProcessorInterface
         $root = $span->attributes;
         $context = $root->get(self::CONTEXT);
         $context = \is_string($context) ? [self::CONTEXT => $context] : [];
-        $name = ['wp.transaction.name' => $span->name];
+        $request = [...$context, 'wp.transaction.name' => $span->name];
         // Integers subtract exactly; past PHP_INT_MAX the difference is a float, still finite and positive.
-        $this->duration->record(($span->endEpochNanos - $span->startEpochNanos) / 1e9, $this->createAttributes($root, [...$context, ...$name]));
+        $this->duration->record(($span->endEpochNanos - $span->startEpochNanos) / 1e9, $this->createAttributes($root, $request));
+        $attributes = Attributes::create($request);
         $memory = $root->get('php.memory.peak_bytes');
         if (\is_int($memory) && $memory > 0) {
-            $this->memory->record($memory, Attributes::create([...$context, ...$name]));
+            $this->memory->record($memory, $attributes);
         }
         $cpuTime = $root->get('php.cpu.time_ms');
         if (\is_float($cpuTime) && $cpuTime > 0 && \is_finite($cpuTime)) {
-            $this->cpuTime->record($cpuTime / 1e3, Attributes::create([...$context, ...$name]));
+            $this->cpuTime->record($cpuTime / 1e3, $attributes);
         }
         foreach ($this->counters as $key => $counter) {
             $count = $root->get($key);
             if (\is_int($count) && $count > 0) {
-                $counter->add($count, Attributes::create($context));
+                $counter->add($count, $attributes);
             }
         }
     }

@@ -227,8 +227,8 @@ final class CollectorTest extends WebTestCase
     /**
      * Three requests of one series with the SQL metric, sent one after the other as above: the Collector adds each
      * statement shape's delta points into a cumulative series, and the largest counts of the SQL series, added up,
-     * equal the largest cumulative wp.db.queries. Two converted metrics against each other: the case does not need
-     * the three pages to run the same queries.
+     * equal the largest cumulative wp.db.queries of each of its series, added up (one series a request name). Two
+     * converted metrics against each other: the case does not need the three pages to run the same queries.
      */
     #[Test]
     #[DataProvider('servers')]
@@ -252,7 +252,7 @@ final class CollectorTest extends WebTestCase
             }
         }
         $largest = [];
-        $queries = 0;
+        $queries = [];
         foreach ($metrics as $metric) {
             if ($metric['name'] === 'db.client.operation.duration') {
                 $this->assertSame([2, 's'], [$metric['histogram']['aggregationTemporality'] ?? null, $metric['unit'] ?? null], 'cumulative, in seconds');
@@ -266,12 +266,13 @@ final class CollectorTest extends WebTestCase
                 $this->assertSame(2, $metric['sum']['aggregationTemporality'] ?? null, 'cumulative');
                 foreach ((array) ($metric['sum']['dataPoints'] ?? []) as $point) {
                     $this->assertIsArray($point);
-                    $queries = \max($queries, (int) ($point['asInt'] ?? 0));
+                    $series = (string) \json_encode(self::attributes($point));
+                    $queries[$series] = \max($queries[$series] ?? 0, (int) ($point['asInt'] ?? 0));
                 }
             }
         }
-        $this->assertGreaterThan(0, $queries, 'the three pages ran queries');
-        $this->assertSame($queries, \array_sum($largest), 'every query of the three requests, in its series: ' . \json_encode($largest));
+        $this->assertGreaterThan(0, \array_sum($queries), 'the three pages ran queries');
+        $this->assertSame(\array_sum($queries), \array_sum($largest), 'every query of the three requests, in its series: ' . \json_encode($largest));
     }
 
     /**
