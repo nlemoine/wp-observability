@@ -1101,8 +1101,9 @@ final class WpCliRequestTest extends TestCase
 
     /**
      * Under withRecording(false) the command still exists and sends what requests wrote, and the run records nothing:
-     * no span, no request of its own after the drain's. Another command of such a run prints nothing of the package and
-     * keeps its exit code.
+     * the drain's three requests and no other. Another command of such a run sends nothing and keeps its exit code, and
+     * neither it nor the child it launches touches the trace context: both hold the TRACEPARENT and the TRACESTATE the
+     * run received, where a run that records hands its child its own span.
      */
     #[Test]
     public function theCommandDrainsInARunThatRecordsNothing(): void
@@ -1114,15 +1115,18 @@ final class WpCliRequestTest extends TestCase
 
         $this->assertSame(0, $exitCode, $errors);
         $this->assertSame([['logs', ['spooled record']], ['traces', ['spooled span']], ['metrics', ['spooled.counter']]], $this->requests($lines), 'the drain\'s requests and no other');
-        $this->assertSame([], $this->events($lines, 'span'));
-        $this->assertSame([], $this->events($lines, 'record'));
         $this->assertSame($this->counts(1, 1, 1), \trim($text));
         $this->assertSame([], $this->waiting($directory));
 
-        [$exitCode, $lines, $errors] = $this->wp(['wpobs-test', 'ok'], [...$env, 'TRACEPARENT' => '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01']);
+        $context = ['TRACEPARENT' => '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01', 'TRACESTATE' => 'vendor=value'];
+        [$exitCode, $lines, $errors] = $this->wp(['wpobs-test', 'spawn'], [...$env, ...$context]);
 
         $this->assertSame(0, $exitCode, $errors);
-        $this->assertSame([], $lines, 'neither a span nor a request');
+        $this->assertSame([], $this->requests($lines), 'nothing sent by the run or its child');
+        $environments = $this->events($lines, 'environment');
+        $this->assertCount(2, \array_unique(\array_column($environments, 'pid')), 'the run and its child');
+        $this->assertSame([$context, $context], \array_column($environments, 'environment'), 'the context received, untouched');
+        $this->assertCount(2, $lines, 'and nothing else of the package');
     }
 
     /**

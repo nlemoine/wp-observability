@@ -52,7 +52,8 @@ final class Observability implements TransactionNamerInterface
 
     /**
      * @internal built by Bootstrap::boot(), and by tests
-     * @param ?Tracer $tracer null when nothing is recorded: observability disabled, a failed boot
+     * @param ?Tracer $tracer null when nothing is recorded: observability disabled, a failed boot,
+     *                        Bootstrap::withRecording(false)
      * @param ?CustomCollector $collector the collector of third-party spans, null when the trace is not exported
      * @param ExceptionDataFactory $exceptions what the exception event of trace() is built with
      * @param ?Logger $logger the boot's emitter of log records, null when nothing is recorded
@@ -60,7 +61,8 @@ final class Observability implements TransactionNamerInterface
      * @param ?PsrLogger $psrLogger what getLogger() returns; an inert one when null
      * @param ?CustomMeter $meter what getMeter() returns, when the boot exports metrics; an inert one, built at the
      *                           first call, when null
-     * @param bool $hasDrain whether a boot that records nothing registered the drain's triggers: booted without a tracer
+     * @param bool $drainOnly whether a boot that records nothing registered the drain's triggers: booted without a
+     *                        tracer. False for a boot that records, with a drain or not
      */
     public function __construct(
         private readonly Rescue $rescue,
@@ -74,7 +76,7 @@ final class Observability implements TransactionNamerInterface
         private readonly ?ErrorCollector $errors = null,
         ?PsrLogger $psrLogger = null,
         private ?CustomMeter $meter = null,
-        private readonly bool $hasDrain = false,
+        private readonly bool $drainOnly = false,
     ) {
 
         // Without a Logger it builds nothing: its closures are never called.
@@ -115,7 +117,7 @@ final class Observability implements TransactionNamerInterface
      */
     public function isBooted(): bool
     {
-        return $this->tracer instanceof Tracer || $this->hasDrain;
+        return $this->tracer instanceof Tracer || $this->drainOnly;
     }
 
     /**

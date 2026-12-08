@@ -286,13 +286,15 @@ final class Bootstrap // phpcs:ignore Syde.Classes.PropertyLimit.TooManyProperti
      * in a WP-CLI run, `wp observability flush`, which send what the boots that record wrote. For a context that must
      * drain and not be recorded, which leaving boot() out cannot give: the command and the event's callback exist only
      * where a boot registered them. A value and not a callable: wp-config.php runs once per process, and the constants
-     * that name a context there (WP_CLI, DOING_CRON) are defined before it loads.
+     * that name a context there are defined before it loads: WP_CLI in a WP-CLI run, DOING_CRON in a wp-cron.php
+     * request only (not under ALTERNATE_WP_CRON, nor in `wp cron event run`, which define it later).
      *
      *     ->withRecording(!\defined('WP_CLI'))
      *
      * A WP-CLI run that records nothing neither reads nor writes TRACEPARENT: its child processes inherit the value it
-     * received. Without a spool it does what leaving boot() out does. OTEL_SDK_DISABLED=true still turns everything off,
-     * the drain included. Not an OTEL_* variable: OpenTelemetry has none that keeps a sender while the SDK is off.
+     * received. Without a spool the boot does what leaving boot() out does: it reads no configuration, checks no option,
+     * says nothing and registers nothing. OTEL_SDK_DISABLED=true still turns everything off, the drain included. Not an
+     * OTEL_* variable: OpenTelemetry has none that keeps a sender while the SDK is off.
      */
     public function withRecording(bool $enabled = true): self
     {
@@ -653,6 +655,10 @@ final class Bootstrap // phpcs:ignore Syde.Classes.PropertyLimit.TooManyProperti
             throw new LogicException('Bootstrap::boot() has already run: a second boot would build a second pipeline.');
         }
         $this->booted = true;
+        // Nothing to record and no drain to register: as a boot() left out, nothing is read, checked or said.
+        if (!$this->recording && !$this->spool instanceof SpoolInterface) {
+            return null;
+        }
         $configuration = Configuration::fromEnvironment($this->env);
         foreach ($configuration->warnings as $warning) {
             $rescue->warning('[wp-observability] ' . $warning);
@@ -668,10 +674,8 @@ final class Bootstrap // phpcs:ignore Syde.Classes.PropertyLimit.TooManyProperti
         // First, so the request's CPU time counts the boot; what PHP did before it is not counted.
         $getrusage = $this->createGetrusage();
         $usage = $getrusage instanceof \Closure ? $getrusage() : null;
-        // A bad option fails the boot here, the first one in the order of the checks of Options; then a negative spans
-        // limit.
+        // A bad option fails the boot here, the first one in the order of the checks of Options.
         $container = new Container($this->createOptions(), $configuration, $rescue, $this->env, $this->functionExists, $this->gethostname, $this->getmypid, $this->define, $this->defined, $this->constant, $getrusage, $usage);
-        $container->getSpansLimit();
         $tracer = $container->getTracer();
 
         // What a half-configured site is told, in this order: the identity, then the export.
@@ -708,8 +712,7 @@ final class Bootstrap // phpcs:ignore Syde.Classes.PropertyLimit.TooManyProperti
             $tracer->addSpanProcessor($serverTiming);
         }
 
-        // The collectors, in the order Container::getCollectors() gives them. A negative errors limit fails the boot
-        // here, once the export is wired.
+        // The collectors, in the order Container::getCollectors() gives them.
         $collectors = $container->getCollectors();
         $collectors->attach($tracer);
         // The emitters print output and record no span: registered here, after every collector, never through
@@ -740,11 +743,12 @@ final class Bootstrap // phpcs:ignore Syde.Classes.PropertyLimit.TooManyProperti
     }
 
     /**
-     * The boot of withRecording(false): what the site is told about its export, then the drain's two triggers, and
-     * nothing else. No tracer is built, so nothing is drawn, read from the request or registered for its end; the
-     * options are checked as at any boot, and a drain that cannot be built fails this one too. With a drain, the
-     * accessor gets a booted object, still inert, which refuses a second builder; without one nothing was registered,
-     * and the accessor keeps the object of boot().
+     * The boot of withRecording(false) with a spool: what the site is told about its export (the endpoint, the client,
+     * the compression; not the lines of a resource or of spans this boot does not have), then the drain's two triggers,
+     * and nothing else. No tracer is built, so nothing is drawn, read from the request or registered for its end; the
+     * options are checked by Options as at any boot, and a drain that cannot be built fails this one too. With a drain,
+     * the accessor gets a booted object, still inert, which refuses a second builder; without one (no endpoint, no
+     * client) nothing was registered, and the accessor keeps the object of boot().
      */
     private function startDrain(Rescue $rescue, Configuration $configuration): void
     {
@@ -756,7 +760,7 @@ final class Bootstrap // phpcs:ignore Syde.Classes.PropertyLimit.TooManyProperti
         }
         $scheduler->register();
         $container->createFlushCommand()?->register();
-        Observability::set(new Observability($rescue, new SystemClock(), $this->getCollectors(), new WpHookKitHooks($rescue), hasDrain: true));
+        Observability::set(new Observability($rescue, new SystemClock(), $this->getCollectors(), new WpHookKitHooks($rescue), drainOnly: true));
     }
 
     /**

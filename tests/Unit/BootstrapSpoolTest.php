@@ -19,6 +19,7 @@ use n5s\WpObservability\Tests\Support\ArraySpool;
 use n5s\WpObservability\Tests\Support\ErrorHandlerState;
 use n5s\WpObservability\Tests\Support\HookState;
 use n5s\WpObservability\Tests\Support\Process;
+use n5s\WpObservability\Tests\Support\RecordingLogRecordProcessor;
 use n5s\WpObservability\Tests\Support\RecordingSpool;
 use n5s\WpObservability\Tests\Support\WpCliState;
 use n5s\WpObservability\Trace\Tracer;
@@ -75,6 +76,9 @@ final class BootstrapSpoolTest extends TestCase
 
     /** @var list<string> the identity seams called, in order */
     private array $calls = [];
+
+    /** @var list<string> the variables a builder of bootstrap() asked its environment for, in order */
+    private array $asked = [];
 
     public static function setUpBeforeClass(): void
     {
@@ -151,7 +155,11 @@ final class BootstrapSpoolTest extends TestCase
         $this->assertInstanceOf(\Closure::class, $create);
 
         return $create(
-            static fn (string $name): ?string => $variables[$name] ?? null,
+            function (string $name) use ($variables): ?string {
+                $this->asked[] = $name;
+
+                return $variables[$name] ?? null;
+            },
             $functionExists,
             function () use ($host): string|false {
                 $this->calls[] = 'gethostname';
@@ -869,7 +877,12 @@ final class BootstrapSpoolTest extends TestCase
         $this->assertSame($calls, $this->spool->calls, 'nothing read or written at the boot');
         $this->assertNull(Observability::get()->getTracer(), 'the inert accessor');
         $this->assertTrue(Observability::get()->isBooted());
+        // The accessor of the drain's boot: a wired one would hand the record to the processor at once.
+        $records = new RecordingLogRecordProcessor();
+        Observability::get()->addLogRecordProcessor($records);
         Observability::get()->getLogger()->info('never recorded');
+        $this->assertSame([], $records->records, 'nothing is recorded');
+        $this->assertSame([], Observability::get()->getLogRecordProcessors());
         $this->assertSame([], $client->requests);
 
         $this->clock->advance(60 * self::NANOSECONDS);
@@ -880,6 +893,137 @@ final class BootstrapSpoolTest extends TestCase
         $this->assertSame([], $this->arraySpool->getSegments(Signal::Logs));
         $this->assertSame([], $this->arraySpool->getSegments(Signal::Traces));
         $this->assertSame([], $logger->records);
+    }
+
+    /**
+     * The tracer is what reads the incoming trace context: in a WP-CLI run, TRACEPARENT and TRACESTATE from the
+     * environment, which a boot that records asks for and then writes for its child processes. A boot that records
+     * nothing builds no tracer: it asks for neither, and the environment keeps what it held. It still reads the
+     * configuration.
+     */
+    #[Test]
+    public function aWpCliBootThatRecordsNothingBuildsNoTracer(): void
+    {
+        $names = ['TRACEPARENT', 'TRACESTATE'];
+        $environment = \array_map(\getenv(...), \array_combine($names, $names));
+        $factory = new Psr17Factory();
+        $create = fn (): Bootstrap => $this->bootstrap(['OTEL_EXPORTER_OTLP_ENDPOINT' => self::ENDPOINT], constants: ['WP_CLI' => true])
+            ->withHttpClient($this->answering(), $factory, $factory)
+            ->withSpool($this->spool);
+
+        try {
+            $tracer = $create()->boot();
+            $this->assertInstanceOf(Tracer::class, $tracer);
+            $this->assertSame($names, \array_values(\array_intersect($this->asked, $names)), 'the control: a boot that records reads both');
+            $written = \getenv('TRACEPARENT');
+            $this->assertIsString($written, 'and writes its own context');
+            $tracer->end();
+            Observability::set(null);
+            $this->asked = [];
+
+            $this->assertNull($create()->withRecording(false)->boot());
+
+            $this->assertContains('OTEL_EXPORTER_OTLP_ENDPOINT', $this->asked, 'the configuration is read');
+            $this->assertSame([], \array_values(\array_intersect($this->asked, $names)), 'no tracer asked for the trace context');
+            $this->assertSame($written, \getenv('TRACEPARENT'), 'the environment left as it was');
+            $this->assertTrue(Observability::get()->isBooted());
+        } finally {
+            foreach ($environment as $name => $value) {
+                \putenv(\is_string($value) ? $name . '=' . $value : $name); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_putenv -- restores what the boot under WP-CLI wrote.
+            }
+        }
+    }
+
+    /**
+     * Without a spool, a boot that records nothing does what a boot() left out does: no configuration read, no option
+     * checked, nothing said, nothing registered, and nothing thrown under withRethrow(), for a site whose variables,
+     * options and export would each make a boot that records speak or fail.
+     */
+    #[Test]
+    public function withoutASpoolABootThatRecordsNothingReadsChecksAndSaysNothing(): void
+    {
+        $logger = new TestLogger();
+        $callbacks = HookState::getCallbacks();
+        // An unknown sampler (a warning), an endpoint without a client (a warning), two bad options (a failure).
+        $create = fn (): Bootstrap => $this->bootstrap(['OTEL_EXPORTER_OTLP_ENDPOINT' => self::ENDPOINT, 'OTEL_TRACES_SAMPLER' => 'sometimes'])
+            ->withLogger($logger)
+            ->withLogLevel('verbose')
+            ->withSpansLimit(-1)
+            ->withRethrow();
+
+        $this->assertNull($create()->withRecording(false)->boot());
+
+        $this->assertSame([], $logger->records);
+        $this->assertSame([], $this->asked, 'no variable read');
+        $this->assertSame($callbacks, HookState::getCallbacks());
+        $this->assertFalse(Observability::get()->isBooted());
+
+        // The control: the same site, recording, fails its boot on the first bad option, after the variable's warning.
+        $thrown = null;
+        try {
+            $create()->boot();
+        } catch (\InvalidArgumentException $exception) {
+            $thrown = $exception;
+        }
+        $this->assertStringStartsWith('withLogLevel() takes ', (string) $thrown?->getMessage());
+        $this->assertTrue($logger->hasWarningThatContains('OTEL_TRACES_SAMPLER'));
+    }
+
+    /** @return iterable<string, array{\Closure(Bootstrap): Bootstrap, string}> a bad option, what the boot says of it */
+    public static function badOptions(): iterable
+    {
+        yield 'a negative spans limit' => [static fn (Bootstrap $bootstrap): Bootstrap => $bootstrap->withSpansLimit(-1), 'withSpansLimit() takes a spans limit of 0 or more, -1 given.'];
+        yield 'a negative errors limit' => [static fn (Bootstrap $bootstrap): Bootstrap => $bootstrap->withErrorsLimit(-1), 'withErrorsLimit() takes 0 or more errors, -1 given.'];
+        yield 'an unknown log level' => [static fn (Bootstrap $bootstrap): Bootstrap => $bootstrap->withLogLevel('verbose'), 'withLogLevel() takes one of the eight PSR-3 levels, "verbose" given.'];
+    }
+
+    /**
+     * With a spool, a boot that records nothing checks the options as a boot that records does, the two limits
+     * included, which it has no collector to refuse: the same site fails both boots, the web request's and the
+     * command's, and registers no trigger.
+     *
+     * @param \Closure(Bootstrap): Bootstrap $configure
+     */
+    #[Test]
+    #[DataProvider('badOptions')]
+    public function aBadOptionFailsABootThatRecordsNothingAsAnyOther(\Closure $configure, string $message): void
+    {
+        $factory = new Psr17Factory();
+        $callbacks = HookState::getCallbacks();
+
+        foreach ([true, false] as $recording) {
+            $logger = new TestLogger();
+            $bootstrap = $this->bootstrap(['OTEL_EXPORTER_OTLP_ENDPOINT' => self::ENDPOINT])->withHttpClient($this->answering(), $factory, $factory)->withLogger($logger)->withSpool($this->spool)->withRecording($recording);
+
+            $this->assertNull($configure($bootstrap)->boot());
+
+            $this->assertCount(1, $logger->records);
+            $this->assertTrue($logger->hasErrorThatContains($message));
+            $this->assertSame($callbacks, HookState::getCallbacks(), 'no trigger registered');
+            $this->assertFalse(Observability::get()->isBooted());
+        }
+    }
+
+    /**
+     * The guard in the other order: once a boot that records ran, a builder that records nothing is refused as any
+     * other, before it registers a second set of triggers.
+     */
+    #[Test]
+    public function aBuilderThatRecordsNothingIsRefusedAfterABootThatRecords(): void
+    {
+        $tracer = $this->boot($this->answering());
+        $observability = Observability::get();
+        $callbacks = HookState::getCallbacks();
+        $logger = new TestLogger();
+        $factory = new Psr17Factory();
+
+        $this->assertNull($this->bootstrap(['OTEL_EXPORTER_OTLP_ENDPOINT' => self::ENDPOINT])->withHttpClient($this->answering(), $factory, $factory)->withLogger($logger)->withSpool($this->spool)->withRecording(false)->boot());
+
+        $this->assertCount(1, $logger->records);
+        $this->assertTrue($logger->hasErrorThatContains('Bootstrap::boot() has already run on another builder'));
+        $this->assertSame($callbacks, HookState::getCallbacks(), 'no second set of triggers');
+        $this->assertSame($observability, Observability::get(), 'the wired object is kept');
+        $tracer->end();
     }
 
     /**

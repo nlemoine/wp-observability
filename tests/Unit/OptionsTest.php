@@ -359,12 +359,20 @@ final class OptionsTest extends TestCase
         $this->assertStringStartsWith($prefix . ' takes ', $this->failure($arguments));
     }
 
-    /** Only the four checks refuse: a negative limit is SpansLimit's or ErrorCollector's to refuse, at the boot. */
+    /**
+     * A negative limit is refused here, after the four other checks and the spans limit first, so that a boot that
+     * builds neither SpansLimit nor ErrorCollector (withRecording(false)) refuses it as any other; 0 is a limit. The
+     * error levels are a mask, which nothing checks.
+     */
     #[Test]
-    public function theLimitsAreNotCheckedHere(): void
+    public function aNegativeLimitIsRefusedAfterTheOtherChecks(): void
     {
-        $options = $this->options(['spansLimit' => -1, 'errorsLimit' => -1, 'errorLevels' => 0]);
+        $this->assertSame('withSpansLimit() takes a spans limit of 0 or more, -1 given.', $this->failure(['spansLimit' => -1, 'errorsLimit' => -1]));
+        $this->assertSame('withErrorsLimit() takes 0 or more errors, -2 given.', $this->failure(['errorsLimit' => -2]));
+        $this->assertStringStartsWith('withLogLevel() takes ', $this->failure(['logLevel' => 'verbose', 'spansLimit' => -1]));
 
-        $this->assertSame([-1, -1, 0], [$options->spansLimit, $options->errorsLimit, $options->errorLevels]);
+        $options = $this->options(['spansLimit' => 0, 'errorsLimit' => 0, 'errorLevels' => 0]);
+
+        $this->assertSame([0, 0, 0], [$options->spansLimit, $options->errorsLimit, $options->errorLevels]);
     }
 }
