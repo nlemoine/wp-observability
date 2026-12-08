@@ -229,7 +229,7 @@ A reader keeps its running totals in memory, so every point of a series must rea
 
 Each distinct combination of attribute values is a series, and backends bill by series. With the [identity](#one-identity-per-php-worker), each exists once per PHP worker process.
 
-- Request duration: WordPress bounds every attribute (methods, status codes, contexts, rewrite rules, REST routes, request names). A site with many plugins has hundreds of request names, a large one a few thousand. A classic Prometheus histogram turns each series into 17 (fourteen boundaries plus one, a sum and a count).
+- Request duration: every attribute is bounded. WordPress bounds the status codes, contexts, rewrite rules and REST routes, and the package bounds the method to the nine it knows and `_OTHER` ([root span](root-span.md#name)). A request name starts with its method (`GET single.post`), so it exists once per method it was asked with: WordPress renders a page whatever the method, and a visitor can ask for each one with all ten when the web server lets them through. A site with many plugins has hundreds of request names, a large one a few thousand. A classic Prometheus histogram turns each series into 17 (fourteen boundaries plus one, a sum and a count).
 - Peak memory and CPU time: one series each per context and request name (12 and 17 in Prometheus), on most sites close to the duration's count.
 - Queries, cache hits and cache misses: one series each per context and request name, one in Prometheus too.
 - A name given to [`setTransactionName()`](instrumentation.md#naming-the-transaction) becomes `wp.transaction.name` on these six: use a bounded name, a route template rather than a URL.
