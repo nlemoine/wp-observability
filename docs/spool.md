@@ -176,6 +176,34 @@ The drain sends with its own process's configuration: set the endpoint, the head
 
 With files on several web servers, each server has its own spool: run the command on each, since a WP-Cron loopback reaches one server only.
 
+### Draining without recording
+
+Both triggers exist only where the package boots: a WP-CLI run that leaves `boot()` out has no `wp observability flush`, and a `wp-cron.php` request that leaves it out runs the event with nothing to call. `OTEL_SDK_DISABLED=true` does the same. To stop recording a context that must still drain, keep the boot and turn the recording off there:
+
+```php
+$bootstrap
+    ->withSpool(new FileSpool('/home/site/spool'))
+    ->withRecording(!\defined('WP_CLI'))
+    ->boot();
+```
+
+Such a boot reads the configuration, says the same lines about a half-configured export, registers the WP-Cron event and, in a WP-CLI run, the command. It records nothing else: no trace, no log record, no metric, no error handler, no header or meta, and `Observability::get()` does nothing, as when the package is disabled. `boot()` returns `null`.
+
+- Pass a value, computed where the boot is written. `WP_CLI` and `DOING_CRON` are defined before `wp-config.php` loads, so `\defined('WP_CLI')` and `\defined('DOING_CRON')` name those contexts there. A context WordPress finds later (a REST request under a custom prefix, for example) cannot be told apart at that point.
+- The drain's own run is not traced. It still reports through the logger of `withLogger()` and, for the command, its lines and exit code.
+- A WP-CLI run that records nothing neither reads nor writes `TRACEPARENT`: a command it launches inherits the value the run received, and its outgoing HTTP calls carry no `traceparent`.
+- With `withServiceInstance(false)` on Redis, no WP-CLI run then writes the site's series ([What changes beside files](#what-changes-beside-files)).
+
+To leave only some commands out, set the environment of those commands instead, since each process reads its own. In a crontab, every job below is off and the drain is on:
+
+```bash
+OTEL_SDK_DISABLED=true
+* * * * * cd /var/www/site && OTEL_SDK_DISABLED=false wp observability flush
+*/5 * * * * cd /var/www/site && wp my-plugin sync
+```
+
+Add `OTEL_TRACES_SAMPLER=always_off` to the drain's line to keep its run out of the traces: the drain does not read the sampler, and an error in the run is still a log record.
+
 ### Turning it off
 
 Run `wp observability flush` once before you remove `withSpool()`: afterwards nothing sends what waits, and the command is gone. Then delete the directory, or on Redis the keys under the prefix, with the site's host, port, database and password (`REDISCLI_AUTH` keeps the password off the command line; with an ACL user, add `--user` and its name to both commands):

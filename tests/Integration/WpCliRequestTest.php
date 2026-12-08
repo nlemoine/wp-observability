@@ -1100,6 +1100,32 @@ final class WpCliRequestTest extends TestCase
     }
 
     /**
+     * Under withRecording(false) the command still exists and sends what requests wrote, and the run records nothing:
+     * no span, no request of its own after the drain's. Another command of such a run prints nothing of the package and
+     * keeps its exit code.
+     */
+    #[Test]
+    public function theCommandDrainsInARunThatRecordsNothing(): void
+    {
+        $directory = $this->spool();
+        $env = ['OTEL_EXPORTER_OTLP_ENDPOINT' => self::ENDPOINT, 'OTEL_METRICS_EXPORTER' => 'otlp', 'WPOBS_SPOOL' => $directory, 'WPOBS_NO_RECORDING' => '1'];
+
+        [$exitCode, $lines, $errors, $text] = $this->wp(['observability', 'flush'], $env);
+
+        $this->assertSame(0, $exitCode, $errors);
+        $this->assertSame([['logs', ['spooled record']], ['traces', ['spooled span']], ['metrics', ['spooled.counter']]], $this->requests($lines), 'the drain\'s requests and no other');
+        $this->assertSame([], $this->events($lines, 'span'));
+        $this->assertSame([], $this->events($lines, 'record'));
+        $this->assertSame($this->counts(1, 1, 1), \trim($text));
+        $this->assertSame([], $this->waiting($directory));
+
+        [$exitCode, $lines, $errors] = $this->wp(['wpobs-test', 'ok'], [...$env, 'TRACEPARENT' => '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01']);
+
+        $this->assertSame(0, $exitCode, $errors);
+        $this->assertSame([], $lines, 'neither a span nor a request');
+    }
+
+    /**
      * A logs endpoint answering 503: exit 1, the line says the records wait, the other signals are delivered; the next
      * run delivers the records.
      */

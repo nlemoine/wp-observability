@@ -71,6 +71,10 @@ if (\getenv('WPOBS_INSTANCE') !== false) {
 if (\is_string(\getenv('WPOBS_SPOOL'))) {
     $wpobs_bootstrap->withSpool(new \n5s\WpObservability\Spool\FileSpool(\getenv('WPOBS_SPOOL')));
 }
+// WPOBS_NO_RECORDING set: the boot records nothing and keeps the drain's triggers.
+if (\getenv('WPOBS_NO_RECORDING') !== false) {
+    $wpobs_bootstrap->withRecording(false);
+}
 // WPOBS_SQL set: every exported trace drawn for its SQL spans; WPOBS_SQL_METRICS set: the SQL metric asked for.
 if (\getenv('WPOBS_SQL') !== false) {
     $wpobs_bootstrap->withSqlQueriesSampleRate(1.0);

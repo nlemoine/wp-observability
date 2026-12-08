@@ -61,6 +61,8 @@ With `OTEL_METRICS_EXPORTER=otlp`, a run sends the [metrics of your own code](me
 
 A run never writes to a [spool](spool.md): it sends its own telemetry as above. With a spool, the boot adds the `wp observability flush` command, which drains what web requests wrote ([By the command](spool.md#by-the-command)). Its own run is traced as `wp observability flush` and sends its telemetry directly.
 
+To keep the command and record no WP-CLI run, boot with `withRecording(!\defined('WP_CLI'))` ([Draining without recording](spool.md#draining-without-recording)). Leaving `boot()` out under WP-CLI, or `OTEL_SDK_DISABLED=true`, removes the command too.
+
 ## Limits
 
 - No exit code, and no error status for a command that fails through `WP_CLI::error()`: PHP does not give the exit code to a shutdown function, and `WP_CLI::error()` calls `exit`. A failing command is still exported. Under WP-CLI 3 this is also what an `Exception` thrown by a command becomes. To record it, catch it in the command, give it to [`recordException()`](instrumentation.md#recording-an-exception) and throw it again.

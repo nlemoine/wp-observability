@@ -20,11 +20,13 @@ use n5s\WpObservability\Tests\Support\ErrorHandlerState;
 use n5s\WpObservability\Tests\Support\HookState;
 use n5s\WpObservability\Tests\Support\Process;
 use n5s\WpObservability\Tests\Support\RecordingSpool;
+use n5s\WpObservability\Tests\Support\WpCliState;
 use n5s\WpObservability\Trace\Tracer;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Nyholm\Psr7\Response;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
@@ -115,6 +117,8 @@ final class BootstrapSpoolTest extends TestCase
         }
         Observability::set(null);
         ErrorHandlerState::reset();
+        // A boot under WP-CLI that has a drain adds the command's registration to WP_CLI::$hooks.
+        WpCliState::reset();
         // Under the Mantle bootstrap a fired event schedules its next run in the cron option the other tests read.
         \wp_clear_scheduled_hook(CronScheduler::HOOK);
     }
@@ -125,9 +129,13 @@ final class BootstrapSpoolTest extends TestCase
      *
      * @param array<string, string> $variables
      * @param ?\Closure(string): bool $functionExists
+     * @param ?array<string, mixed> $constants the WordPress constants the boot sees, through the defined() and
+     *                                         constant() seams; null for the process's own
      */
-    private function bootstrap(array $variables, ?\Closure $functionExists = null, string|false $host = 'web-1'): Bootstrap
+    private function bootstrap(array $variables, ?\Closure $functionExists = null, string|false $host = 'web-1', ?array $constants = null): Bootstrap
     {
+        $defined = $constants === null ? null : static fn (string $name): bool => \array_key_exists($name, $constants);
+        $constant = $constants === null ? null : static fn (string $name): mixed => $constants[$name] ?? null;
         $create = \Closure::bind(static fn (\Closure $env, ?\Closure $functionExists, \Closure $gethostname, \Closure $getmypid): Bootstrap => new Bootstrap(
             $env,
             static fn (): bool => false,
@@ -137,6 +145,8 @@ final class BootstrapSpoolTest extends TestCase
             $gethostname,
             $getmypid,
             static fn (): bool => true,
+            $defined,
+            $constant,
         ), null, Bootstrap::class);
         $this->assertInstanceOf(\Closure::class, $create);
 
@@ -729,7 +739,9 @@ final class BootstrapSpoolTest extends TestCase
      * collectors attach: no hook callback, no handler, the inert accessor, and the failure logged.
      */
     #[Test]
-    public function aDrainThatCannotBeBuiltFailsTheBootBeforeAnythingIsRegistered(): void
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function aDrainThatCannotBeBuiltFailsTheBootBeforeAnythingIsRegistered(bool $recording): void
     {
         $spool = new readonly class ($this->spool) implements SpoolInterface, LoggerAwareInterface {
             public function __construct(private SpoolInterface $spool)
@@ -773,7 +785,7 @@ final class BootstrapSpoolTest extends TestCase
         };
         $logger = new TestLogger();
         $factory = new Psr17Factory();
-        $bootstrap = $this->bootstrap(['OTEL_EXPORTER_OTLP_ENDPOINT' => self::ENDPOINT])->withHttpClient($this->answering(), $factory, $factory)->withSpool($spool)->withLogger($logger);
+        $bootstrap = $this->bootstrap(['OTEL_EXPORTER_OTLP_ENDPOINT' => self::ENDPOINT])->withHttpClient($this->answering(), $factory, $factory)->withSpool($spool)->withLogger($logger)->withRecording($recording);
         $callbacks = HookState::getCallbacks();
         $errorHandlers = ErrorHandlerState::getErrorHandlers();
         $exceptionHandlers = ErrorHandlerState::getExceptionHandlers();
@@ -785,6 +797,147 @@ final class BootstrapSpoolTest extends TestCase
         $this->assertSame($errorHandlers, ErrorHandlerState::getErrorHandlers(), 'no error handler');
         $this->assertSame($exceptionHandlers, ErrorHandlerState::getExceptionHandlers(), 'no exception handler');
         $this->assertNull(Observability::get()->getTracer(), 'the inert accessor');
+        $this->assertFalse(Observability::get()->isBooted(), 'a later builder is not refused');
+    }
+
+    /** @return list<mixed> the callbacks WP-CLI holds for after_wp_config_load, where the command registers */
+    private function cliCallbacks(): array
+    {
+        $hooks = \class_exists('WP_CLI', false) ? (new \ReflectionProperty(\WP_CLI::class, 'hooks'))->getValue() : [];
+        $callbacks = \is_array($hooks) ? ($hooks['after_wp_config_load'] ?? []) : [];
+
+        return \is_array($callbacks) ? \array_values($callbacks) : [];
+    }
+
+    /** @return iterable<string, array{?array<string, mixed>, int}> the constants, the WP-CLI hook callbacks added */
+    public static function unrecordedContexts(): iterable
+    {
+        yield 'a request served over HTTP' => [null, 0];
+        yield 'a WP-CLI run' => [['WP_CLI' => true], 1];
+    }
+
+    /**
+     * withRecording(false) with a drain: the WP-Cron trigger's two callbacks and, in a WP-CLI run, the command's
+     * registration, and nothing else. No tracer, no handler, no other hook callback, nothing written to the environment
+     * or the spool, no line about the identity; the accessor inert, and booted. The event then sends what a boot that
+     * records wrote.
+     *
+     * @param ?array<string, mixed> $constants
+     */
+    #[Test]
+    #[DataProvider('unrecordedContexts')]
+    public function aBootThatRecordsNothingRegistersTheDrainAlone(?array $constants, int $commands): void
+    {
+        $client = $this->answering();
+        $this->flushAll($this->boot($client));
+        Observability::set(null);
+        $logger = new TestLogger();
+        $factory = new Psr17Factory();
+        $callbacks = HookState::getCallbacks();
+        $cliCallbacks = \count($this->cliCallbacks());
+        $errorHandlers = ErrorHandlerState::getErrorHandlers();
+        $exceptionHandlers = ErrorHandlerState::getExceptionHandlers();
+        $traceparent = \getenv('TRACEPARENT');
+        $calls = $this->spool->calls;
+        // An identity the site's variable overrides: a boot that records says so, this one has no resource to write.
+        $variables = ['OTEL_EXPORTER_OTLP_ENDPOINT' => self::ENDPOINT, 'OTEL_RESOURCE_ATTRIBUTES' => 'service.instance.id=mine', 'TRACEPARENT' => '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01'];
+
+        $tracer = $this->bootstrap($variables, constants: $constants)
+            ->withHttpClient($client, $factory, $factory)
+            ->withLogger($logger)
+            ->withSpool($this->spool)
+            ->withServiceInstance()
+            ->withRecording(false)
+            ->boot();
+
+        $this->assertNull($tracer);
+        $added = [];
+        foreach (HookState::getCallbacks() as $hook => $byPriority) {
+            foreach ($byPriority as $priority => $entries) {
+                $count = \count($entries) - \count($callbacks[$hook][$priority] ?? []);
+                if ($count !== 0) {
+                    $added[$hook][$priority] = $count;
+                }
+            }
+        }
+        $this->assertEquals(['init' => [10 => 1], CronScheduler::HOOK => [10 => 1]], $added, 'the WP-Cron trigger alone');
+        $this->assertCount($cliCallbacks + $commands, $this->cliCallbacks(), 'the command, in a WP-CLI run only');
+        $this->assertSame($errorHandlers, ErrorHandlerState::getErrorHandlers(), 'no error handler');
+        $this->assertSame($exceptionHandlers, ErrorHandlerState::getExceptionHandlers(), 'no exception handler');
+        $this->assertSame($traceparent, \getenv('TRACEPARENT'), 'the environment left alone');
+        $this->assertSame([], $logger->records);
+        $this->assertSame($calls, $this->spool->calls, 'nothing read or written at the boot');
+        $this->assertNull(Observability::get()->getTracer(), 'the inert accessor');
+        $this->assertTrue(Observability::get()->isBooted());
+        Observability::get()->getLogger()->info('never recorded');
+        $this->assertSame([], $client->requests);
+
+        $this->clock->advance(60 * self::NANOSECONDS);
+        $flushes = $this->callbacks(CronScheduler::HOOK);
+        \end($flushes)();
+
+        $this->assertSame(['logs', 'traces'], \array_map(static fn (RequestInterface $request): string => \basename($request->getUri()->getPath()), $client->requests));
+        $this->assertSame([], $this->arraySpool->getSegments(Signal::Logs));
+        $this->assertSame([], $this->arraySpool->getSegments(Signal::Traces));
+        $this->assertSame([], $logger->records);
+    }
+
+    /**
+     * A boot that records nothing and has no drain registers nothing and says nothing, as a boot left out, and does not
+     * block a later builder. One that registered the drain's triggers does: a second builder is refused, whether it
+     * records or not.
+     */
+    #[Test]
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function aBootThatRecordsNothingBlocksALaterBuilderOnlyWithADrain(bool $recording): void
+    {
+        $factory = new Psr17Factory();
+        $logger = new TestLogger();
+        $variables = ['OTEL_EXPORTER_OTLP_ENDPOINT' => self::ENDPOINT];
+        $callbacks = HookState::getCallbacks();
+
+        $this->assertNull($this->bootstrap($variables)->withHttpClient($this->answering(), $factory, $factory)->withLogger($logger)->withRecording(false)->boot());
+
+        $this->assertSame($callbacks, HookState::getCallbacks(), 'no spool: nothing registered');
+        $this->assertFalse(Observability::get()->isBooted());
+
+        $this->assertNull($this->bootstrap($variables)->withHttpClient($this->answering(), $factory, $factory)->withLogger($logger)->withSpool($this->spool)->withRecording(false)->boot());
+
+        $this->assertSame([], $logger->records, 'the first boot did not block the second');
+        $this->assertTrue(Observability::get()->isBooted());
+        $observability = Observability::get();
+        $callbacks = HookState::getCallbacks();
+
+        $this->assertNull($this->bootstrap($variables)->withHttpClient($this->answering(), $factory, $factory)->withLogger($logger)->withSpool($this->spool)->withRecording($recording)->boot());
+
+        $this->assertCount(1, $logger->records);
+        $this->assertTrue($logger->hasErrorThatContains('Bootstrap::boot() has already run on another builder'));
+        $this->assertSame($callbacks, HookState::getCallbacks(), 'no second set of triggers');
+        $this->assertSame($observability, Observability::get());
+    }
+
+    /**
+     * What a boot that records nothing still says: the lines of a half-configured export, which its drain needs as a
+     * boot that records does. Nothing under OTEL_SDK_DISABLED, which no line follows.
+     */
+    #[Test]
+    public function aBootThatRecordsNothingStillSaysAHalfConfiguredExport(): void
+    {
+        $logger = new TestLogger();
+        $callbacks = HookState::getCallbacks();
+
+        $this->assertNull($this->bootstrap([])->withLogger($logger)->withSpool($this->spool)->withRecording(false)->boot());
+
+        $this->assertSame([[LogLevel::WARNING, self::SPOOL_WITHOUT_ENDPOINT]], $this->messages($logger));
+
+        $disabled = new TestLogger();
+        $factory = new Psr17Factory();
+        $this->assertNull($this->bootstrap(['OTEL_SDK_DISABLED' => 'true', 'OTEL_EXPORTER_OTLP_ENDPOINT' => self::ENDPOINT])->withHttpClient($this->answering(), $factory, $factory)->withLogger($disabled)->withSpool($this->spool)->withRecording(false)->boot());
+
+        $this->assertSame([], $disabled->records);
+        $this->assertSame($callbacks, HookState::getCallbacks(), 'no drain to run in either');
+        $this->assertFalse(Observability::get()->isBooted());
     }
 
     /**

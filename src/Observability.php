@@ -30,8 +30,9 @@ use n5s\WpObservability\Transaction\TransactionNamerInterface;
  * The package's API for the code of the site: spans around its own code, the transaction's name, the collector registry,
  * the hook seam, the consumers of the log records, a PSR-3 logger, a meter and the span context of the moment, reached
  * through get() from anywhere. One object per boot, built by Bootstrap::boot() whatever
- * happens. Without a tracer when observability is disabled or the boot failed: every method then does nothing, and the
- * callback of trace() still runs. With a tracer but without the collector of third-party spans for a trace nobody
+ * happens. Without a tracer when observability is disabled, the boot failed or it records nothing
+ * (Bootstrap::withRecording()): every method then does nothing, and the callback of trace() still runs. With a tracer
+ * but without the collector of third-party spans for a trace nobody
  * receives: trace() and recordSpan() record nothing, while setTransactionName() and safe() still act on the root. A
  * failure of the package is logged through Rescue and never reaches the caller, unless withRethrow() asks for it. The
  * spans asked for here are detail spans of the custom type: recorded when they end, placed by their window, counted in
@@ -59,6 +60,7 @@ final class Observability implements TransactionNamerInterface
      * @param ?PsrLogger $psrLogger what getLogger() returns; an inert one when null
      * @param ?CustomMeter $meter what getMeter() returns, when the boot exports metrics; an inert one, built at the
      *                           first call, when null
+     * @param bool $hasDrain whether a boot that records nothing registered the drain's triggers: booted without a tracer
      */
     public function __construct(
         private readonly Rescue $rescue,
@@ -72,6 +74,7 @@ final class Observability implements TransactionNamerInterface
         private readonly ?ErrorCollector $errors = null,
         ?PsrLogger $psrLogger = null,
         private ?CustomMeter $meter = null,
+        private readonly bool $hasDrain = false,
     ) {
 
         // Without a Logger it builds nothing: its closures are never called.
@@ -104,6 +107,15 @@ final class Observability implements TransactionNamerInterface
     public static function set(?self $observability): void
     {
         self::$instance = $observability;
+    }
+
+    /**
+     * @internal Whether a boot registered something in this process, which a second builder must not register again: a
+     *           pipeline, or the drain's triggers alone under Bootstrap::withRecording(false).
+     */
+    public function isBooted(): bool
+    {
+        return $this->tracer instanceof Tracer || $this->hasDrain;
     }
 
     /**
