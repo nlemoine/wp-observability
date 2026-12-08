@@ -1100,6 +1100,36 @@ final class WpCliRequestTest extends TestCase
     }
 
     /**
+     * Under withRecording(false) the command still exists and sends what requests wrote, and the run records nothing:
+     * the drain's three requests and no other. Another command of such a run sends nothing and keeps its exit code, and
+     * neither it nor the child it launches touches the trace context: both hold the TRACEPARENT and the TRACESTATE the
+     * run received, where a run that records hands its child its own span.
+     */
+    #[Test]
+    public function theCommandDrainsInARunThatRecordsNothing(): void
+    {
+        $directory = $this->spool();
+        $env = ['OTEL_EXPORTER_OTLP_ENDPOINT' => self::ENDPOINT, 'OTEL_METRICS_EXPORTER' => 'otlp', 'WPOBS_SPOOL' => $directory, 'WPOBS_NO_RECORDING' => '1'];
+
+        [$exitCode, $lines, $errors, $text] = $this->wp(['observability', 'flush'], $env);
+
+        $this->assertSame(0, $exitCode, $errors);
+        $this->assertSame([['logs', ['spooled record']], ['traces', ['spooled span']], ['metrics', ['spooled.counter']]], $this->requests($lines), 'the drain\'s requests and no other');
+        $this->assertSame($this->counts(1, 1, 1), \trim($text));
+        $this->assertSame([], $this->waiting($directory));
+
+        $context = ['TRACEPARENT' => '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01', 'TRACESTATE' => 'vendor=value'];
+        [$exitCode, $lines, $errors] = $this->wp(['wpobs-test', 'spawn'], [...$env, ...$context]);
+
+        $this->assertSame(0, $exitCode, $errors);
+        $this->assertSame([], $this->requests($lines), 'nothing sent by the run or its child');
+        $environments = $this->events($lines, 'environment');
+        $this->assertCount(2, \array_unique(\array_column($environments, 'pid')), 'the run and its child');
+        $this->assertSame([$context, $context], \array_column($environments, 'environment'), 'the context received, untouched');
+        $this->assertCount(2, $lines, 'and nothing else of the package');
+    }
+
+    /**
      * A logs endpoint answering 503: exit 1, the line says the records wait, the other signals are delivered; the next
      * run delivers the records.
      */

@@ -612,6 +612,9 @@ final class BootstrapTest extends TestCase
         yield 'a boot failed by its log level' => [[], static function (Bootstrap $bootstrap): void {
             $bootstrap->withLogLevel('verbose');
         },];
+        yield 'a boot told to record nothing' => [[], static function (Bootstrap $bootstrap): void {
+            $bootstrap->withRecording(false);
+        },];
     }
 
     /**

@@ -59,7 +59,9 @@ With `OTEL_METRICS_EXPORTER=otlp`, a run sends the [metrics of your own code](me
 
 ## The spool
 
-A run never writes to a [spool](spool.md): it sends its own telemetry as above. With a spool, the boot adds the `wp observability flush` command, which drains what web requests wrote ([By the command](spool.md#by-the-command)). Its own run is traced as `wp observability flush` and sends its telemetry directly.
+A run never writes to a [spool](spool.md): it sends its own telemetry as above. With a spool, the boot adds the `wp observability flush` command, which drains what web requests wrote ([By the command](spool.md#by-the-command)). Its own run is traced as `wp observability flush` and sends its telemetry directly, unless the boot records nothing.
+
+To keep the command and record no WP-CLI run, boot with `withRecording(!\defined('WP_CLI'))` ([Draining without recording](spool.md#draining-without-recording)). Leaving `boot()` out under WP-CLI, or `OTEL_SDK_DISABLED=true`, removes the command too.
 
 ## Limits
 

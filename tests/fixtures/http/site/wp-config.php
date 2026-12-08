@@ -39,7 +39,7 @@ if (\PHP_SAPI !== 'cli' && !\in_array(\preg_replace('/:\d+$/', '', (string) ($_S
         'gzip', 'batches', 'timeout', 'unreachable', 'metrics', 'instance', 'no-instance', 'sql-metrics', 'no-savequeries',
         'spool', 'spool-unwritable', 'spool-redis', 'spool-redis-unreachable',
         'no-tracecontext', 'targets-receiver', 'targets-other', 'channels', 'db-unreachable',
-        'client-address', 'capture-headers',
+        'client-address', 'capture-headers', 'no-recording',
         // Read by the must-use plugin.
         'query-monitor', 'warning', 'session', 'http', 'http-unreachable', 'shutdown', 'exit', 'fatal', 'memory',
         'sql-error', 'site-metrics', 'http-anything', 'http-self', 'http-cron', 'mail-failure', 'rest-error', 'db-lost',
@@ -208,6 +208,10 @@ if (!\in_array('no-package', WPOBS_FLAGS, true)) {
         }
         if ($has('spool-redis-unreachable')) {
             $bootstrap->withSpool(new \n5s\WpObservability\Spool\RedisSpool(new \Predis\Client('tcp://redis:6380?password=wpobs-http-secret&timeout=1&read_write_timeout=1'), 'wpobs-http:spool', interval: 1));
+        }
+        // The boot records nothing and keeps the drain's triggers, when it has a spool.
+        if ($has('no-recording')) {
+            $bootstrap->withRecording(false);
         }
         $bootstrap->boot();
     })();

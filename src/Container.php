@@ -112,8 +112,9 @@ use Psr\Log\LoggerInterface;
  * with one consumer is built inline where it is used. Not PSR-11: nothing is looked up by name.
  *
  * A method builds and returns. It registers nothing (no hook, no processor, no shutdown function, no static), says
- * nothing and sends nothing: what a site, WordPress or a backend can tell happens in Bootstrap::start(), in an order
- * written there, and a line a boot may have to say is data that start() says. Four exceptions: getTracer() starts the
+ * nothing and sends nothing: what a site, WordPress or a backend can tell happens in Bootstrap::start(), or in its
+ * startDrain() for a boot that records nothing, in an order written there, and a line a boot may have to say is data
+ * that Bootstrap says. Four exceptions: getTracer() starts the
  * root span of the tracer it builds; getCollectors() queues the collectors, in their order, in the registry it builds
  * (nothing runs before attach()); getShipper() gives the site's spool the logger of withLogger(); and the identity's
  * read of the host name and the process id runs in its own Rescue, as the header does, which logs a failed read where

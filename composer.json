@@ -98,7 +98,7 @@
         "cs": "phpcs",
         "cs:fix": "phpcbf",
         "infection": "@php -d memory_limit=-1 vendor/bin/infection --threads=max --with-uncovered",
-        "infection:diff": "@php -d memory_limit=-1 vendor/bin/infection --threads=max --git-diff-base=origin/${GITHUB_BASE_REF:-0.x} --git-diff-lines --logger-github",
+        "infection:diff": "@php -d memory_limit=-1 vendor/bin/infection --threads=max --git-diff-base=origin/${GITHUB_BASE_REF:-main} --git-diff-lines --logger-github",
         "phpstan": "@php -d memory_limit=-1 vendor/bin/phpstan analyse",
         "qa": [
             "@cs",

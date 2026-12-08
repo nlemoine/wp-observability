@@ -261,6 +261,10 @@ jobs:
           coverage: pcov
           extensions: redis
       - uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda  # 4.0.0
+      # Infection stops its initial test run at the first line written to
+      # STDERR, and the Mantle bootstrap writes one while it installs
+      # WordPress on a fresh checkout. A run of the suites installs it first.
+      - run: composer test
       - run: composer infection:diff
 
   static-analysis:

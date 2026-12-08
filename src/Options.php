@@ -46,7 +46,7 @@ final readonly class Options
 
     /**
      * Called once, with named arguments, by Bootstrap's boot. The checks run in this order: the SQL rate, the minimum
-     * durations, the propagation targets, the log level.
+     * durations, the propagation targets, the log level, the spans limit, the errors limit.
      *
      * @param ?\Closure(): bool $serverTimingGate
      * @param ?float $spanMinDuration the minimum given without a type, in milliseconds
@@ -91,6 +91,19 @@ final readonly class Options
         $this->minDurations = $this->minDurations($spanMinDuration, $spanMinDurations);
         $this->tracePropagationTargets = $this->checkTracePropagationTargets($tracePropagationTargets);
         $this->minimumSeverity = Severity::tryFromPsr3($logLevel) ?? throw new InvalidArgumentException(\sprintf('withLogLevel() takes one of the eight PSR-3 levels, "%s" given.', $logLevel));
+        $this->checkLimit($spansLimit, 'withSpansLimit() takes a spans limit of 0 or more, %d given.');
+        $this->checkLimit($errorsLimit, 'withErrorsLimit() takes 0 or more errors, %d given.');
+    }
+
+    /**
+     * A negative limit. SpansLimit and ErrorCollector refuse one too, for whoever builds them; checked here so that
+     * every boot refuses it, the one that builds neither included (withRecording(false)).
+     */
+    private function checkLimit(int $limit, string $message): void
+    {
+        if ($limit < 0) {
+            throw new InvalidArgumentException(\sprintf($message, $limit));
+        }
     }
 
     /**

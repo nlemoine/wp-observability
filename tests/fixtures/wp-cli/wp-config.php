@@ -71,6 +71,18 @@ if (\getenv('WPOBS_INSTANCE') !== false) {
 if (\is_string(\getenv('WPOBS_SPOOL'))) {
     $wpobs_bootstrap->withSpool(new \n5s\WpObservability\Spool\FileSpool(\getenv('WPOBS_SPOOL')));
 }
+// WPOBS_NO_RECORDING set: the boot records nothing and keeps the drain's triggers. Such a run prints, at its end, the
+// trace context its environment holds: what it received, which its child processes inherit.
+if (\getenv('WPOBS_NO_RECORDING') !== false) {
+    $wpobs_bootstrap->withRecording(false);
+    \register_shutdown_function(static function (): void {
+        echo \json_encode([
+            'pid' => \function_exists('getmypid') ? \getmypid() : null,
+            'event' => 'environment',
+            'environment' => \array_map(static fn (string $name): ?string => \getenv($name) === false ? null : \getenv($name), ['TRACEPARENT' => 'TRACEPARENT', 'TRACESTATE' => 'TRACESTATE']),
+        ]), "\n";
+    });
+}
 // WPOBS_SQL set: every exported trace drawn for its SQL spans; WPOBS_SQL_METRICS set: the SQL metric asked for.
 if (\getenv('WPOBS_SQL') !== false) {
     $wpobs_bootstrap->withSqlQueriesSampleRate(1.0);

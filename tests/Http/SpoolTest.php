@@ -441,6 +441,40 @@ final class SpoolTest extends WebTestCase
     }
 
     /**
+     * Under withRecording(false) the command still drains what a request wrote, and the run sends nothing of its own:
+     * the receiver holds nothing for the trace the run was given, where a run that records leaves its spans. Another
+     * command of such a run sends nothing either, and prints what it prints without the package.
+     */
+    #[Test]
+    public function theCommandDrainsInARunThatRecordsNothing(): void
+    {
+        $parent = self::createSpanContext();
+        $this->assertSame(200, $this->request('nginx', 'GET', '/', ['spool', 'metrics', 'warning'], $parent)->getStatusCode());
+
+        [$requests, $runs] = $this->drain('nginx', $parent, $this->hasAnswered(['logs', 'traces', 'metrics']), ['metrics', 'no-recording']);
+
+        foreach ($runs as [$exitCode, $output, $errors]) {
+            $this->assertSame([0, ''], [$exitCode, $errors], $output . $errors);
+        }
+        $this->assertSame('GET frontpage', self::root(self::spans($requests), $parent)['name'] ?? null);
+        $this->assertSame([], $this->getSpooled('nginx', $parent->traceId), 'the segments are deleted');
+
+        $recorded = self::createSpanContext();
+        $unrecorded = self::createSpanContext();
+        $this->assertSame(0, $this->flush([], $recorded)[0]);
+        $this->assertSame(0, $this->flush(['no-recording'], $unrecorded)[0]);
+
+        $this->assertSame(['traces'], \array_column($this->receiver->getRequests($recorded->traceId->toString()), 'signal'), 'the control: a run that records sends its spans');
+        $this->assertSame([], $this->receiver->getRequests($unrecorded->traceId->toString()), 'nothing of the run');
+
+        $command = self::createSpanContext();
+        [$exitCode, $output, $errors] = self::getCompose()->exec('wpcli', ['wp', 'option', 'get', 'blogname'], ['WPOBS_FLAGS' => 'spool,metrics,no-recording', 'TRACEPARENT' => $command->toTraceparent()]);
+
+        $this->assertSame([0, "wpobs-http\n", ''], [$exitCode, $output, $errors]);
+        $this->assertSame([], $this->receiver->getRequests($command->traceId->toString()));
+    }
+
+    /**
      * Through the Collector with delta_to_cumulative: a burst of requests served by several processes, drained to the
      * Collector, ends as one cumulative series, the host's, whose count is exactly the number sent. Without the spool the
      * same burst needs one identity per process (CollectorTest): the drain is the one writer of the host's series and

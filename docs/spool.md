@@ -170,11 +170,39 @@ Run it every minute from a system cron, as the web server's user, in the site's 
 * * * * * cd /var/www/site && wp observability flush
 ```
 
-The command is the reliable drain: it runs without visits, and a cron monitor can watch its exit code. `wp cron event run wp_observability/flush` runs the same drain but always exits 0. The command exists only when the boot has a spool, an endpoint and an HTTP client; its own run is traced and sends its telemetry directly ([WP-CLI](wp-cli.md#the-spool)).
+The command is the reliable drain: it runs without visits, and a cron monitor can watch its exit code. `wp cron event run wp_observability/flush` runs the same drain but always exits 0. The command exists only when the boot has a spool, an endpoint and an HTTP client; its own run is traced and sends its telemetry directly ([WP-CLI](wp-cli.md#the-spool)), unless the boot records nothing ([Draining without recording](#draining-without-recording)).
 
 The drain sends with its own process's configuration: set the endpoint, the headers and the signals for the command line too, since variables set only in the PHP-FPM pool or web server are not in a cron job's environment. A signal that is off or has no endpoint there stays in the spool: its windows count as left, one line says so, and the command exits 1 until they are sent or deleted. A signal you turned off on purpose leaves its files (`metrics-….jsonl`, for example) or Redis keys to delete by hand.
 
 With files on several web servers, each server has its own spool: run the command on each, since a WP-Cron loopback reaches one server only.
+
+### Draining without recording
+
+Both triggers exist only where the package boots: a WP-CLI run that leaves `boot()` out has no `wp observability flush`, and a `wp-cron.php` request that leaves it out runs the event with nothing to call. `OTEL_SDK_DISABLED=true` does the same. To stop recording a context that must still drain, keep the boot and turn the recording off there:
+
+```php
+$bootstrap
+    ->withSpool(new FileSpool('/home/site/spool'))
+    ->withRecording(!\defined('WP_CLI'))
+    ->boot();
+```
+
+Such a boot reads the configuration, checks the options, says the lines about the export (an endpoint without a client, a spool without an endpoint, compression without zlib), registers the WP-Cron event and, in a WP-CLI run, the command. It records nothing: no trace, no log record, no metric, no error handler, no header or meta, and `Observability::get()` does nothing, as when the package is disabled. `boot()` returns `null`. The lines about `service.instance.id`, `OTEL_SEMCONV_EXCEPTION_SIGNAL_OPT_IN` and the SQL metric are not said, since this boot has no resource, span or metric of its own. Without a spool, the boot reads, checks, says and registers nothing, as if `boot()` were left out.
+
+- Pass a value, computed where the boot is written. `WP_CLI` is defined before `wp-config.php` loads in every WP-CLI run. `DOING_CRON` is defined there only in a `wp-cron.php` request: with `ALTERNATE_WP_CRON` the events run inside a visitor's request, and `wp cron event run` is a WP-CLI run, and both define it after `wp-config.php`. A context WordPress finds later (a REST request under a custom prefix, for example) cannot be told apart at that point either.
+- The drain's own run is not traced. It still reports through the logger of `withLogger()` and, for the command, its lines and exit code.
+- A WP-CLI run that records nothing neither reads nor writes `TRACEPARENT`: a command it launches inherits the value the run received, and its outgoing HTTP calls carry no `traceparent`.
+- A WP-CLI run that records nothing writes no metric series of its own, which `withServiceInstance(false)` relies on ([What changes beside files](#what-changes-beside-files)).
+
+To leave only some commands out, set the environment of those commands instead, since each process reads its own. In a crontab, every job below is off and the drain is on:
+
+```bash
+OTEL_SDK_DISABLED=true
+* * * * * cd /var/www/site && OTEL_SDK_DISABLED=false wp observability flush
+*/5 * * * * cd /var/www/site && wp my-plugin sync
+```
+
+Add `OTEL_TRACES_SAMPLER=always_off` to the drain's line to keep its run out of the traces: the drain does not read the sampler, and an error in the run is still a log record.
 
 ### Turning it off
 
