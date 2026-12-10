@@ -40,7 +40,7 @@ For a web request (WP-CLI has its own, see [WP-CLI](wp-cli.md)):
 | `php.cpu.time_ms` | CPU time (user and system) from the package's boot to the end of the `shutdown` action, in milliseconds (a float, to the microsecond). Absent on a thread-safe PHP build and where `getrusage()` is missing or disabled. |
 | `wp.object_cache.hits`, `wp.object_cache.misses` | WordPress's object cache counters at the end of the `shutdown` action. Without a persistent object cache, a hit only means the value was already loaded in this request. Absent with an `object-cache.php` drop-in that does not keep core's `cache_hits` and `cache_misses` properties. |
 | `wp.{type}.dropped_spans_count` | The detail spans of a type the trace does not hold ([Spans limit](detail-spans.md#spans-limit)). |
-| `wp.db.dropped_spans_duration_ms`, `wp.plugin.dropped_spans_duration_ms` | The time those queries and plugin loads took, in milliseconds (a float, to the microsecond) ([Spans limit](detail-spans.md#spans-limit)). |
+| `wp.db.dropped_spans_duration_ms`, `wp.plugin.dropped_spans_duration_ms` | The time those queries and plugin loads took, in milliseconds (a float, to the microsecond) ([Spans limit](detail-spans.md#spans-limit)). Absent when none of them was timed. |
 | `php.error.count`, `php.error.dropped_count` | The [captured errors](errors.md#one-record-per-distinct-error) of the request (repeats and dropped ones included), and those past the limit. Absent at zero. |
 | `error.type` | See [Errors](#errors). |
 

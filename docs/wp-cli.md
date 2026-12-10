@@ -38,7 +38,7 @@ The [error handlers](errors.md) are installed as in a web request (WP-CLI has no
 
 A run is exported like a web request, from a shutdown function that runs [after all others](end-of-request.md). A run that ends on a fatal error or an uncaught exception cannot always wait that long: once WordPress is loaded, its fatal error handler prints the error through `wp_die()`, which WP-CLI turns into `exit`, and PHP skips the remaining shutdown functions. The handler does so when the command has printed nothing with `echo` or `print` yet (`WP_CLI::line()` counts; `WP_CLI::log()` and `WP_CLI::success()` do not), and always for the commands WP-CLI runs as admin, such as `wp plugin` and `wp theme`.
 
-So when the package's first shutdown function reads a fatal error in such a run, it exports the run at once, before WordPress's handler prints the error and WP-CLI exits with 1 (as without the package). Such a run has no `wp.shutdown` span and none of the end-of-`shutdown` root attributes (peak memory, CPU time, query and cache counts, dropped spans counts).
+So when the package's first shutdown function reads a fatal error in such a run, it exports the run at once, before WordPress's handler prints the error and WP-CLI exits with 1 (as without the package). Such a run has no `wp.shutdown` span and none of the end-of-`shutdown` root attributes (peak memory, CPU time, query and cache counts, dropped spans counts and durations).
 
 A run that printed before its fatal error is not ended by WordPress: it reaches its `shutdown` action, ends with PHP's exit code 255, and is exported whole at the usual time.
 

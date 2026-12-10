@@ -311,6 +311,7 @@ final class PluginLoadCollectorTest extends TestCase
 
         $this->assertSame([], $this->timings());
         $this->assertSame(['plugin' => 1], $limit->getDroppedCounts(), 'the first one never had a start to refuse');
+        $this->assertSame(['plugin' => 1_000_000], $limit->getDroppedDurations(), 'the refused load\'s own time, from the end of the first one');
     }
 
     #[Test]
@@ -339,6 +340,7 @@ final class PluginLoadCollectorTest extends TestCase
 
         $this->assertSame(['network/network.php' => [1_000_000, 2_000_000]], $this->timings(), 'it starts where the filtered load ended');
         $this->assertSame(['plugin' => 1], $limit->getDroppedCounts());
+        $this->assertSame(['plugin' => 1_000_000], $limit->getDroppedDurations(), 'the filtered load\'s time, not the kept one\'s');
     }
 
     #[Test]
