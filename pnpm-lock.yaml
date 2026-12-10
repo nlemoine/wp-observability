@@ -188,6 +188,9 @@ importers:
       '@docmd/core':
         specifier: ^0.10.1
         version: 0.10.1
+      '@docmd/plugin-git':
+        specifier: 0.10.1
+        version: 0.10.1(@docmd/api@0.10.1)
 
 packages:
 

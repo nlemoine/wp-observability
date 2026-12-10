@@ -5,7 +5,8 @@
     "docs:build": "docmd build"
   },
   "devDependencies": {
-    "@docmd/core": "^0.10.1"
+    "@docmd/core": "^0.10.1",
+    "@docmd/plugin-git": "0.10.1"
   },
   "packageManager": "pnpm@12.28.0"
 }

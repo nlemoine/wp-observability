@@ -106,7 +106,7 @@ Observability::get()->getLogger()->warning('Stock low for {sku}', ['sku' => $sku
 
 ## Documentation
 
-The full reference lives in [`docs/`](docs/README.md):
+The full reference lives in [`docs/`](docs/README.md), also published at [wp-observability.n5s.dev](https://wp-observability.n5s.dev):
 
 - Getting started: [Configuration](docs/configuration.md).
 - Reading a trace: [Root span](docs/root-span.md), [Phases](docs/phases.md), [Detail spans](docs/detail-spans.md).

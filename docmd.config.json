@@ -1,5 +1,6 @@
 {
   "title": "WP Observability",
+  "url": "https://wp-observability.n5s.dev",
   "src": "docs",
   "out": "site",
   "engine": "js",
@@ -142,5 +143,11 @@
         }
       ]
     }
-  ]
+  ],
+  "plugins": {
+    "git": {
+      "repo": "https://github.com/nlemoine/wp-observability",
+      "branch": "main"
+    }
+  }
 }
