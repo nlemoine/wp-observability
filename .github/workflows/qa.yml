@@ -185,7 +185,11 @@ jobs:
           extensions: redis
       - uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda  # 4.0.0
       - run: composer require --dev --no-update 'predis/predis:^2.0'
-      - run: composer update predis/predis --prefer-lowest
+      # Every 2.x release is under security advisories fixed in 3.x only, and
+      # Composer refuses such versions unless blocking is off. They are about
+      # cluster and replication connections and MONITOR, which the spool
+      # does not use.
+      - run: composer update predis/predis --prefer-lowest --no-blocking
       # Fails unless Predis is the lowest version the suggestion admits.
       - run: |
           # shellcheck disable=SC2016 # the dollars are PHP's, not the shell's
