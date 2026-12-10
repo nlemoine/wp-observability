@@ -18,4 +18,5 @@
 /.release-please-manifest.json export-ignore
 /package.json         export-ignore
 /pnpm-lock.yaml       export-ignore
+/pnpm-workspace.yaml  export-ignore
 /docmd.config.json    export-ignore
