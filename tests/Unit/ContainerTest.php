@@ -646,6 +646,73 @@ final class ContainerTest extends TestCase
         $this->assertTrue($this->logger->hasErrorThatContains('planted'));
     }
 
+    /**
+     * The host name's line, as data: only the site that asked for a name its host cannot give is told.
+     *
+     * @return iterable<string, array{array<string, string>, array<string, mixed>, list<string>, ?string}> the variables,
+     *         the options, the functions missing, then the line
+     */
+    public static function hostNameWarnings(): iterable
+    {
+        $line = 'Bootstrap::withHostName() is ignored: the host name cannot be read (gethostname() is disabled or failed), so no host.name is added.';
+        yield 'not called and given' => [[], [], [], null];
+        yield 'not called, unreadable' => [[], [], ['gethostname'], null];
+        yield 'asked for and given' => [[], ['hostName' => true], [], null];
+        yield 'asked for, unreadable' => [[], ['hostName' => true], ['gethostname'], $line];
+        yield 'asked for, unreadable, the environment sets one' => [['OTEL_RESOURCE_ATTRIBUTES' => 'host.name=front-a'], ['hostName' => true], ['gethostname'], null];
+        yield 'asked for, unreadable, the environment sets an empty one' => [['OTEL_RESOURCE_ATTRIBUTES' => 'host.name='], ['hostName' => true], ['gethostname'], $line];
+        yield 'turned off, unreadable' => [[], ['hostName' => false], ['gethostname'], null];
+    }
+
+    /**
+     * @param array<string, string> $variables
+     * @param array<string, mixed> $options
+     * @param list<string> $missing
+     */
+    #[Test]
+    #[DataProvider('hostNameWarnings')]
+    public function theHostNamesLineIsData(array $variables, array $options, array $missing, ?string $expected): void
+    {
+        $functionExists = static fn (string $name): bool => !\in_array($name, $missing, true) && \function_exists($name);
+
+        $container = $this->container($variables, $options, functionExists: $functionExists);
+
+        $this->assertSame($expected, $container->getHostNameWarning());
+        $this->assertSame([], $this->logger->records, 'data, not said');
+    }
+
+    /** @return iterable<string, array{?bool, array<string, string>, int}> the option, the variables, then the reads */
+    public static function hostNameReads(): iterable
+    {
+        yield 'not called' => [null, [], 0];
+        yield 'turned off' => [false, [], 0];
+        yield 'asked for' => [true, [], 1];
+        yield 'asked for, the environment sets one' => [true, ['OTEL_RESOURCE_ATTRIBUTES' => 'host.name=front-a'], 0];
+    }
+
+    /**
+     * The line is asked for at every boot, a resource is built only by a boot that exports: the name is read for the
+     * line only when the site asked for it, so a boot that exports nothing reads nothing.
+     *
+     * @param array<string, string> $variables
+     */
+    #[Test]
+    #[DataProvider('hostNameReads')]
+    public function theHostsNameIsNotReadForALineNobodyAskedFor(?bool $option, array $variables, int $reads): void
+    {
+        $calls = 0;
+        $gethostname = static function () use (&$calls): string {
+            ++$calls;
+
+            return 'web-1';
+        };
+        $container = $this->container($variables, ['hostName' => $option], gethostname: $gethostname);
+
+        $this->assertNull($container->getHostNameWarning());
+        $this->assertNull($container->getHostNameWarning());
+        $this->assertSame($reads, $calls);
+    }
+
     /** @return iterable<string, array{array<string, string>, bool}> */
     public static function exceptionSignals(): iterable
     {

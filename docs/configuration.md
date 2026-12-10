@@ -88,6 +88,7 @@ The `with*()` methods are fluent and must be called before `boot()`, which build
 | `withSpanMinDuration(float $ms, ?string $type)` | `plugin`, `block`, `otel`: 1 ms | [Minimum duration](detail-spans.md#minimum-duration) of detail spans. |
 | `withOpenTelemetry(bool)` | off | The [OpenTelemetry bridge](opentelemetry.md). |
 | `withServiceInstance(bool)` | on with metrics | `service.instance.id` on every signal's resource: the [identity per PHP worker](metrics.md#one-identity-per-php-worker). Not called, it is on when a request served over HTTP exports metrics, off otherwise (WP-CLI, command-line scripts). |
+| `withHostName(bool)` | on | `host.name` on every signal's resource: what `gethostname()` answers ([Resource](root-span.md#resource)). A non-empty `host.name` in `OTEL_RESOURCE_ATTRIBUTES` wins. |
 | `withSpool(SpoolInterface)` | none | Requests served over HTTP write their signals to a `FileSpool` or `RedisSpool`, sent later by WP-Cron or `wp observability flush` ([Spool](spool.md)). |
 | `withRecording(bool)` | on | Off, the boot records nothing and only keeps the spool's drain: the WP-Cron event and `wp observability flush` ([Draining without recording](spool.md#draining-without-recording)). Without a spool the boot reads, checks, says and registers nothing, as if `boot()` were left out. |
 | `withClientAddress(bool)` | off | `client.address` (`REMOTE_ADDR`, personal data) on the root span ([Who asked](root-span.md#who-asked)). |

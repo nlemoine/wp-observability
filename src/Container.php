@@ -173,6 +173,9 @@ final class Container // phpcs:ignore Syde.Classes.PropertyLimit.TooManyProperti
     /** @var ?array{?string, ?string} withServiceInstance()'s id, and the line to say about it */
     private ?array $serviceInstance = null;
 
+    /** @var ?array{?string} the host name read once for the identity and for host.name, null inside when unreadable */
+    private ?array $hostName = null;
+
     /** @var ?\Closure(): ResourceInfo */
     private ?\Closure $resource = null;
 
@@ -390,6 +393,20 @@ final class Container // phpcs:ignore Syde.Classes.PropertyLimit.TooManyProperti
     public function getServiceInstanceWarning(): ?string
     {
         return $this->serviceInstance()[1];
+    }
+
+    /**
+     * The line of a host name withHostName() cannot give: only for a site that called it with true, when the name
+     * cannot be read and the environment sets none. Not called, a host that cannot name itself is told nothing, and
+     * the name is not read before a resource needs it. Without the package's prefix.
+     */
+    public function getHostNameWarning(): ?string
+    {
+        if ($this->options->hostName !== true || $this->hasResourceAttribute('host.name') || $this->hostName() !== null) {
+            return null;
+        }
+
+        return 'Bootstrap::withHostName() is ignored: the host name cannot be read (gethostname() is disabled or failed), so no host.name is added.';
     }
 
     /** The opt-in to the log records, on a boot that exports none, does nothing. Without the package's prefix. */
@@ -1224,17 +1241,22 @@ final class Container // phpcs:ignore Syde.Classes.PropertyLimit.TooManyProperti
         if ($serviceVersion !== null) {
             $attributes = $attributes->with('service.version', $serviceVersion);
         }
+        // withHostName()'s, as the version: the host's own name wherever the site's variable sets none, or an empty one.
+        $hostName = $this->options->hostName !== false && !$this->hasResourceAttribute('host.name') ? $this->hostName() : null;
+        if ($hostName !== null) {
+            $attributes = $attributes->with('host.name', $hostName);
+        }
         $defined = $this->defined;
         $constant = $this->constant;
         $env = $this->env;
 
-        return $this->resource = static function () use ($configuration, $version, $serviceInstanceId, $serviceVersion, $attributes, $defined, $constant, $env): ResourceInfo {
+        return $this->resource = static function () use ($configuration, $version, $serviceInstanceId, $serviceVersion, $hostName, $attributes, $defined, $constant, $env): ResourceInfo {
             $environment = Constants::createFromDefined($defined, $constant)->environmentType;
             if (\in_array($environment, [null, '', '0'], true)) {
                 $environment = $env('WP_ENVIRONMENT_TYPE');
             }
 
-            return ResourceInfo::defaultResource($configuration->serviceName, $version, \is_string($environment) ? $environment : null, $serviceInstanceId, $serviceVersion)->merge($attributes);
+            return ResourceInfo::defaultResource($configuration->serviceName, $version, \is_string($environment) ? $environment : null, $serviceInstanceId, $serviceVersion, $hostName)->merge($attributes);
         };
     }
 
@@ -1261,12 +1283,12 @@ final class Container // phpcs:ignore Syde.Classes.PropertyLimit.TooManyProperti
         if (!($asked ?? ($this->getMeter() instanceof Meter && $this->isHttpRequest()))) {
             return $this->serviceInstance = [null, null];
         }
-        if (!\in_array($this->configuration->resourceAttributes->get('service.instance.id'), [null, ''], true)) {
+        if ($this->hasResourceAttribute('service.instance.id')) {
             return $this->serviceInstance = [null, $asked === true ? 'Bootstrap::withServiceInstance() is ignored: service.instance.id is set in OTEL_RESOURCE_ATTRIBUTES, which wins.' : null];
         }
         $isHost = $this->getSpool() instanceof SpoolInterface;
-        // Its own Rescue, as the header's: gethostname() warns when it fails, and a site's handler may throw on it.
-        $id = $this->rescue->run(fn (): ?string => $this->createServiceInstanceId($isHost));
+        $host = $this->hostName();
+        $id = $host === null ? null : $this->rescue->run(fn (): ?string => $this->createServiceInstanceId($host, $isHost));
         if ($id !== null) {
             return $this->serviceInstance = [$id, null];
         }
@@ -1278,18 +1300,43 @@ final class Container // phpcs:ignore Syde.Classes.PropertyLimit.TooManyProperti
     }
 
     /**
-     * The id of this PHP process, or of its host alone, read through the seams; null when what it needs cannot be read.
-     * The process id is not asked for when the host's id is.
+     * Whether the site's OTEL_RESOURCE_ATTRIBUTES sets this attribute. An empty value there (a template whose variable
+     * is unset) counts as none.
      */
-    private function createServiceInstanceId(bool $isHost): ?string
+    private function hasResourceAttribute(string $key): bool
     {
-        if (!($this->functionExists)('gethostname')) {
-            return null;
+        return !\in_array($this->configuration->resourceAttributes->get($key), [null, ''], true);
+    }
+
+    /**
+     * The host's name, read once through the seams for the identity and for host.name; null when gethostname() is
+     * missing, disabled or failed, or answered an empty name. Its own Rescue, as the header's: gethostname() warns when
+     * it fails, and a site's handler may throw on it.
+     */
+    private function hostName(): ?string
+    {
+        if ($this->hostName !== null) {
+            return $this->hostName[0];
         }
-        $host = ($this->gethostname ?? \gethostname(...))();
-        if (!\is_string($host) || $host === '') {
-            return null;
-        }
+        $host = $this->rescue->run(function (): ?string {
+            if (!($this->functionExists)('gethostname')) {
+                return null;
+            }
+            $host = ($this->gethostname ?? \gethostname(...))();
+
+            return \is_string($host) && $host !== '' ? $host : null;
+        });
+        $this->hostName = [$host];
+
+        return $host;
+    }
+
+    /**
+     * The id of this PHP process, or of its host alone; null when the process id it needs cannot be read through the
+     * seams. The process id is not asked for when the host's id is.
+     */
+    private function createServiceInstanceId(string $host, bool $isHost): ?string
+    {
         if ($isHost) {
             return ResourceInfo::createServiceInstanceId($host);
         }

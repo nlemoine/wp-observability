@@ -72,6 +72,7 @@ final readonly class Options
         array $spanMinDurations,
         public bool $openTelemetry,
         public ?bool $serviceInstance,
+        public ?bool $hostName,
         public string $serviceVersion,
         public bool $clientAddress,
         public bool $tracePropagationMeta,

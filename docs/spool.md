@@ -110,7 +110,7 @@ One Redis server, 5.0 or later, with the `redis` extension 6.0 or later or Predi
 - Windows are named by the Redis server's clock, so web servers a few seconds apart need no care.
 - A lock in Redis keeps one drain at a time. A killed drain holds it for up to two minutes.
 - Give every web server the same arguments, the window above all.
-- Each host writes its own metric series, and a container's host name changes at each deploy. `withServiceInstance(false)` gives one set of series for the site, provided no WP-CLI run or command-line script records the same metrics ([Metrics](metrics.md#with-a-spool)).
+- Each host writes its own metric series, and a container's host name changes at each deploy. `withServiceInstance(false)` with `withHostName(false)` gives one set of series for the site, provided no WP-CLI run or command-line script records the same metrics ([Metrics](metrics.md#with-a-spool)).
 
 ## What a request does
 

@@ -258,6 +258,40 @@ final class WebTestCaseTest extends WebTestCase
         }
     }
 
+    /** host.name is the name of the container that served the request, on the three signals, without a flag. */
+    #[Test]
+    #[DataProvider('servers')]
+    public function theHostsNameIsOnEverySignalsResource(string $server): void
+    {
+        $parent = self::createSpanContext();
+
+        $response = $this->request($server, 'GET', '/', ['metrics', 'warning'], $parent);
+
+        $this->assertSame(200, $response->getStatusCode(), (string) $response->getBody());
+        $requests = $this->waitFor($parent, static fn (array $requests): bool => \array_filter(self::filter($requests, 'metrics'), static fn (array $request): bool => $request['answered_at'] !== null) !== []);
+        $host = $this->getHostName($server);
+        $this->assertNotSame('', $host);
+        foreach (['logs', 'traces', 'metrics'] as $signal) {
+            $this->assertSame($host, $this->getResourceAttribute($requests, $signal, 'host.name'), $signal);
+        }
+    }
+
+    /** withHostName(false): none of the three requests names its host. */
+    #[Test]
+    #[DataProvider('servers')]
+    public function theNoHostFlagTurnsTheHostsNameOff(string $server): void
+    {
+        $parent = self::createSpanContext();
+
+        $response = $this->request($server, 'GET', '/', ['metrics', 'no-host', 'warning'], $parent);
+
+        $this->assertSame(200, $response->getStatusCode(), (string) $response->getBody());
+        $requests = $this->waitFor($parent, static fn (array $requests): bool => \array_filter(self::filter($requests, 'metrics'), static fn (array $request): bool => $request['answered_at'] !== null) !== []);
+        foreach (['logs', 'traces', 'metrics'] as $signal) {
+            $this->assertNull($this->getResourceAttribute($requests, $signal, 'host.name'), $signal);
+        }
+    }
+
     #[Test]
     public function theInstanceFlagIsAcceptedAloneAndWithMetricsUnderWpCli(): void
     {

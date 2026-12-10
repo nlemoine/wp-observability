@@ -86,4 +86,18 @@ An uncaught exception or a fatal error sets the root span's status to `Error`, w
 
 Warnings, notices and deprecations leave the status alone (a page that rendered did not fail); they are counted and recorded ([Errors](errors.md)).
 
-The resource carries `service.name`, the attributes of `OTEL_RESOURCE_ATTRIBUTES`, `telemetry.sdk.*`, and `service.instance.id` when the [identity per PHP worker](metrics.md#one-identity-per-php-worker) is on (by default with metrics).
+## Resource
+
+The resource is the same on every span, log record and metric of a request. It carries `service.name`, `telemetry.sdk.*`, `host.name`, the attributes of `OTEL_RESOURCE_ATTRIBUTES`, [`service.version` and `deployment.environment.name`](errors.md#release-and-environment) when they are known, and `service.instance.id` when the [identity per PHP worker](metrics.md#one-identity-per-php-worker) is on (by default with metrics).
+
+`host.name` is what `gethostname()` answers: the machine or the container that served the request or ran the WP-CLI command. It tells the hosts of a site apart where they all read the same environment.
+
+- A non-empty `host.name` in `OTEL_RESOURCE_ATTRIBUTES` wins.
+- `withHostName(false)` writes none.
+- When `gethostname()` is disabled or fails, none is written. Only a site that called `withHostName()` is told, with one warning:
+
+```
+[wp-observability] Bootstrap::withHostName() is ignored: the host name cannot be read (gethostname() is disabled or failed), so no host.name is added.
+```
+
+- For the spool's drain and for a Collector, a metric series is one resource: `host.name` keeps each host's points apart, as the identity already does where it is on. To add the hosts of a site up in one set of series, turn both off ([With a spool](metrics.md#with-a-spool)).

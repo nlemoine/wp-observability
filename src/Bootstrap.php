@@ -83,6 +83,9 @@ final class Bootstrap // phpcs:ignore Syde.Classes.PropertyLimit.TooManyProperti
     /** withServiceInstance()'s value, null when the site never called it: the identity then follows the metrics */
     private ?bool $serviceInstance = null;
 
+    /** withHostName()'s value, null when the site never called it: the name is then written, and nothing said */
+    private ?bool $hostName = null;
+
     private string $serviceVersion = '';
 
     private bool $clientAddress = false;
@@ -403,7 +406,8 @@ final class Bootstrap // phpcs:ignore Syde.Classes.PropertyLimit.TooManyProperti
     /**
      * Writes service.instance.id on the resource of every export: one value per PHP process, the same for every request
      * the process serves (a PHP-FPM worker, an Apache child), different on two hosts. It is the UUID version 5 of the
-     * host name and the process id under the semantic conventions' namespace, so neither of them leaves the process.
+     * host name and the process id under the semantic conventions' namespace: the process id never leaves the process,
+     * the host name only as host.name (withHostName()).
      * Not called, it is on whenever the boot exports metrics (OTEL_METRICS_EXPORTER=otlp, a metrics endpoint and an
      * HTTP client) for a request served over HTTP: workers sharing one identity write the same series, and a reader
      * adding delta points up loses some. A WP-CLI run or a script run from a shell, a new process at each run, would
@@ -417,6 +421,22 @@ final class Bootstrap // phpcs:ignore Syde.Classes.PropertyLimit.TooManyProperti
     public function withServiceInstance(bool $enabled = true): self
     {
         $this->serviceInstance = $enabled;
+
+        return $this;
+    }
+
+    /**
+     * On by default. Writes host.name on the resource of every export: what gethostname() answers, the machine or the
+     * container that served the request, WP-CLI runs included. The environment cannot say it where every host of a
+     * site reads the same file: this is the one resource attribute that differs between them. False writes none. A
+     * non-empty host.name set in OTEL_RESOURCE_ATTRIBUTES wins, without a line: the environment decides. When
+     * gethostname() is disabled or fails nothing is written, and one warning says so only to a site that called this
+     * with true. With no identity (withServiceInstance()), it gives each host its own series. After the SDK's host
+     * detector, on by default too.
+     */
+    public function withHostName(bool $enabled = true): self
+    {
+        $this->hostName = $enabled;
 
         return $this;
     }
@@ -679,7 +699,7 @@ final class Bootstrap // phpcs:ignore Syde.Classes.PropertyLimit.TooManyProperti
         $tracer = $container->getTracer();
 
         // What a half-configured site is told, in this order: the identity, then the export.
-        $this->sayExport($rescue, $container, $container->getServiceInstanceWarning(), $container->getExceptionSignalWarning());
+        $this->sayExport($rescue, $container, $container->getServiceInstanceWarning(), $container->getHostNameWarning(), $container->getExceptionSignalWarning());
 
         // The processors, in the order they receive a span: the exporter, the request's metrics, then Server-Timing.
         $spanExporter = $container->getSpanExporter();
@@ -801,6 +821,7 @@ final class Bootstrap // phpcs:ignore Syde.Classes.PropertyLimit.TooManyProperti
             spanMinDurations: $this->spanMinDurations,
             openTelemetry: $this->openTelemetry,
             serviceInstance: $this->serviceInstance,
+            hostName: $this->hostName,
             serviceVersion: $this->serviceVersion,
             clientAddress: $this->clientAddress,
             tracePropagationMeta: $this->tracePropagationMeta,

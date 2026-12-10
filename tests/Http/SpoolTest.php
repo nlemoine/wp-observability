@@ -558,13 +558,14 @@ final class SpoolTest extends WebTestCase
     }
 
     /**
-     * The same with the identity off: the two hosts' resources are equal, and the one drain adds their points up into one
-     * series, a point per window, as its only writer. A point counting more than nginx's requests holds Apache's too.
+     * The same with the identity and host.name off: the two hosts' resources are equal, and the one drain adds their
+     * points up into one series, a point per window, as its only writer. A point counting more than nginx's requests
+     * holds Apache's too. With the identity alone off, host.name would still keep the two hosts apart.
      */
     #[Test]
     public function twoServersOnOneRedisWithTheIdentityOffAreOneSeries(): void
     {
-        [$traceId, $requests] = $this->sendToBothServers(['no-instance'], static fn (array $windows): bool => self::getLargestCount($windows) > self::NGINX_REQUESTS);
+        [$traceId, $requests] = $this->sendToBothServers(['no-instance', 'no-host'], static fn (array $windows): bool => self::getLargestCount($windows) > self::NGINX_REQUESTS);
 
         $this->assertSame(['' => self::NGINX_REQUESTS + self::APACHE_REQUESTS], self::getCountsByIdentity($requests, $traceId), 'one series, without an identity');
         foreach ($this->getCountsByWindow($requests, $traceId)[''] as $start => $counts) {
@@ -1026,14 +1027,5 @@ final class SpoolTest extends WebTestCase
         } while (\hrtime(true) < $deadline);
 
         self::fail('Waited 10 s for the drain\'s events; the cron option holds: ' . \json_encode($events));
-    }
-
-    /** The host name PHP reads in $server's service, which a spooled resource's identity is computed from. */
-    private function getHostName(string $server): string
-    {
-        [$exitCode, $output, $errors] = self::getCompose()->exec($server === 'nginx' ? 'fpm' : 'apache', ['php', '-r', 'echo gethostname();']);
-        $this->assertSame(0, $exitCode, $errors);
-
-        return $output;
     }
 }
