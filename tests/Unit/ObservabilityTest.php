@@ -1121,11 +1121,11 @@ final class ObservabilityTest extends TestCase
 
         $attributes = $this->span('checkout')->attributes->toArray();
         $file = (string) (new \ReflectionClass(Rescue::class))->getFileName();
-        // The line Rescue::wrap() calls the callback on, read from its source so that an edit above it moves nothing.
-        $line = \array_search('return $callback(...$args);', \array_map(trim(...), \file($file) ?: []), true);
+        // The line Rescue::run() calls the callback on, read from its source so that an edit above it moves nothing.
+        $line = \array_search('return $callback();', \array_map(trim(...), \file($file) ?: []), true);
         $this->assertIsInt($line);
         $this->assertSame($file, $attributes['code.file.path'] ?? null);
-        $this->assertSame($line + 1, $attributes['code.line.number'] ?? null, 'the call of the callback in Rescue::wrap(), not of run()');
+        $this->assertSame($line + 1, $attributes['code.line.number'] ?? null, 'the call of the callback in Rescue::run()');
     }
 
     /** @return iterable<string, array{RequestContext, \Closure(): TransactionNamerInterface&CollectorInterface, ?string}> each built-in namer that acts without WordPress, the context it names, and the route given with the name */
