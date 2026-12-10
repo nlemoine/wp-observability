@@ -25,7 +25,8 @@ final class Rescue
     }
 
     /**
-     * Runs the callback now; null when it failed (unless rethrow is on).
+     * Runs the callback now; null when it failed (unless rethrow is on). It catches the failure itself, as wrap()'s
+     * closure does: the boot and the final step run through it many times, so no closure is built per call.
      *
      * @template T
      * @param callable(): T $callback
@@ -33,7 +34,11 @@ final class Rescue
      */
     public function run(callable $callback): mixed
     {
-        return ($this->wrap($callback))();
+        try {
+            return $callback();
+        } catch (\Throwable $throwable) {
+            return $this->fail($throwable);
+        }
     }
 
     /**
@@ -52,14 +57,24 @@ final class Rescue
             try {
                 return $callback(...$args);
             } catch (\Throwable $throwable) {
-                $this->report($throwable);
-                if ($this->rethrow) {
-                    throw $throwable;
-                }
-
-                return null;
+                return $this->fail($throwable);
             }
         };
+    }
+
+    /**
+     * What run() and a wrapped callback do with a failure: reported, then thrown again under rethrow, else null.
+     *
+     * @throws \Throwable the failure itself, under rethrow
+     */
+    private function fail(\Throwable $throwable): null
+    {
+        $this->report($throwable);
+        if ($this->rethrow) {
+            throw $throwable;
+        }
+
+        return null;
     }
 
     /** One summary line for the failures that were counted but not logged. Call last. */
