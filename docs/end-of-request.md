@@ -20,7 +20,7 @@ Under PHP-FPM and LiteSpeed the export runs after the response, but the worker s
 
 A PHP session keeps its lock through the export, retries and waits included, so the visitor's other requests wait for it. Plugins that use sessions should call `session_write_close()` before the shutdown.
 
-The root counters (`wp.db.num_queries`, `wp.object_cache.hits`, `wp.object_cache.misses`, `php.memory.peak_bytes`, `php.cpu.time_ms`, the dropped counts) are written at the end of the `shutdown` action, so later shutdown functions are not counted. The error counters (`php.error.count`, `php.error.dropped_count`) are written in step 3 and do count them.
+The root counters (`wp.db.num_queries`, `wp.object_cache.hits`, `wp.object_cache.misses`, `php.memory.peak_bytes`, `php.cpu.time_ms`, the dropped counts and durations) are written at the end of the `shutdown` action, so later shutdown functions are not counted. The error counters (`php.error.count`, `php.error.dropped_count`) are written in step 3 and do count them.
 
 ## The export
 

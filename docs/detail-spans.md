@@ -39,7 +39,7 @@ A request intercepted on `pre_http_request` gets no span, nor do calls that bypa
 
 ## Plugin load spans
 
-One span per plugin load of 1 ms or more, named after the plugin file (`woocommerce/woocommerce.php`). Shorter loads are counted in `wp.plugin.dropped_spans_count`; `withSpanMinDuration(0.0, 'plugin')` keeps them all ([Minimum duration](#minimum-duration)). A loader that fires `mu_plugin_loaded` for what it loads (WP Starter's) gives each its own span.
+One span per plugin load of 1 ms or more, named after the plugin file (`woocommerce/woocommerce.php`). Shorter loads are counted in `wp.plugin.dropped_spans_count` and their time summed in `wp.plugin.dropped_spans_duration_ms`; `withSpanMinDuration(0.0, 'plugin')` keeps them all ([Minimum duration](#minimum-duration)). A loader that fires `mu_plugin_loaded` for what it loads (WP Starter's) gives each its own span.
 
 ## Attribution and placement
 
@@ -53,6 +53,8 @@ Every detail span lands under the span that contains it in time: a query run whi
 
 One trace holds at most `withSpansLimit()` detail spans, your own included. Phases, sub-phases, work spans and the first `wp.head` and `wp.footer` never count. Past the limit the root span carries a count per type: `wp.db.dropped_spans_count`, and the same for `http`, `plugin`, `dropin`, `theme`, `block`, `custom` and `otel`. Your own spans past their [4 MiB size budget](instrumentation.md) are counted there too.
 
+For queries and plugin loads the root span also carries the time the refused spans took, in milliseconds: `wp.db.dropped_spans_duration_ms` and `wp.plugin.dropped_spans_duration_ms`, whether the limit or the [minimum duration](#minimum-duration) refused them. A query or a plugin load never contains another one, so this is time the trace does not show. The other types have no such attribute: theme, block and your own spans nest, so a refused container and the refused spans inside it would be counted twice, and HTTP and drop-in spans are refused before they are timed. A failed query refused by the limit is counted, not timed.
+
 HTTP spans take their place when the call starts. Theme and block spans take theirs when they end, so near the limit inner spans are kept and their containers (template parts, `core/post-content`) refused.
 
 ## Minimum duration
@@ -65,7 +67,7 @@ $bootstrap = Bootstrap::fromEnvironment()
     ->withSpanMinDuration(5.0, 'db');     // SQL: 5 ms
 ```
 
-A type's minimum is its own value, else the value without a type, else its default: 1 ms for `plugin`, `block` and `otel`, 0 for the others. A shorter span is not created: its children go to the next container, and it is counted in its type's dropped count. A `db` minimum hides N+1 patterns: only the dropped count and `wp.db.num_queries` still show them.
+A type's minimum is its own value, else the value without a type, else its default: 1 ms for `plugin`, `block` and `otel`, 0 for the others. A shorter span is not created: its children go to the next container, and it is counted in its type's dropped count. A `db` minimum hides N+1 patterns: only the dropped count, `wp.db.dropped_spans_duration_ms` and `wp.db.num_queries` still show them.
 
 Always kept: phases, sub-phases, work spans, the first `wp.head` and `wp.footer`, drop-in and HTTP spans, failed SQL queries, and your spans with an error status or an exception event.
 
