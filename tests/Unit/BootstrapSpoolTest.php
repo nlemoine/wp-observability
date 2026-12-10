@@ -843,8 +843,8 @@ final class BootstrapSpoolTest extends TestCase
     /**
      * withRecording(false) with a drain: the WP-Cron trigger's two callbacks and, in a WP-CLI run, the command's
      * registration, and nothing else. No tracer, no handler, no other hook callback, nothing written to the environment
-     * or the spool, no line about the identity; the accessor inert, and booted. The event then sends what a boot that
-     * records wrote.
+     * or the spool, no line about the identity or about a host name that cannot be read, which is not read; the
+     * accessor inert, and booted. The event then sends what a boot that records wrote.
      *
      * @param ?array<string, mixed> $constants
      */
@@ -863,14 +863,16 @@ final class BootstrapSpoolTest extends TestCase
         $exceptionHandlers = ErrorHandlerState::getExceptionHandlers();
         $traceparent = \getenv('TRACEPARENT');
         $calls = $this->spool->calls;
-        // An identity the site's variable overrides: a boot that records says so, this one has no resource to write.
+        // An identity the site's variable overrides, and a host name asked for that cannot be read: a boot that records
+        // says both, this one has no resource to write.
         $variables = ['OTEL_EXPORTER_OTLP_ENDPOINT' => self::ENDPOINT, 'OTEL_RESOURCE_ATTRIBUTES' => 'service.instance.id=mine', 'TRACEPARENT' => '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01'];
 
-        $tracer = $this->bootstrap($variables, constants: $constants)
+        $tracer = $this->bootstrap($variables, host: false, constants: $constants)
             ->withHttpClient($client, $factory, $factory)
             ->withLogger($logger)
             ->withSpool($this->spool)
             ->withServiceInstance()
+            ->withHostName()
             ->withRecording(false)
             ->boot();
 
@@ -890,6 +892,7 @@ final class BootstrapSpoolTest extends TestCase
         $this->assertSame($exceptionHandlers, ErrorHandlerState::getExceptionHandlers(), 'no exception handler');
         $this->assertSame($traceparent, \getenv('TRACEPARENT'), 'the environment left alone');
         $this->assertSame([], $logger->records);
+        $this->assertSame([], $this->calls, 'neither the host name nor the process id is read');
         $this->assertSame($calls, $this->spool->calls, 'nothing read or written at the boot');
         $this->assertNull(Observability::get()->getTracer(), 'the inert accessor');
         $this->assertTrue(Observability::get()->isBooted());
