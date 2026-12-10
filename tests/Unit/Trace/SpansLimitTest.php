@@ -161,6 +161,20 @@ final class SpansLimitTest extends TestCase
     }
 
     #[Test]
+    public function theSumStopsAtTheLargestInteger(): void
+    {
+        $limit = new SpansLimit(0);
+
+        $this->assertFalse($limit->consume('db', \PHP_INT_MAX - 10));
+        $this->assertFalse($limit->consume('db', 4));
+        $this->assertSame(['db' => \PHP_INT_MAX - 6], $limit->getDroppedDurations(), 'added in full while it fits');
+        $this->assertFalse($limit->consume('db', \PHP_INT_MAX));
+        $this->assertFalse($limit->consume('db', 1));
+
+        $this->assertSame(['db' => \PHP_INT_MAX], $limit->getDroppedDurations(), 'an int, never the float a sum past the range becomes');
+    }
+
+    #[Test]
     public function nothingAdmittedIsTimed(): void
     {
         $limit = new SpansLimit(10, ['db' => 1_000]);

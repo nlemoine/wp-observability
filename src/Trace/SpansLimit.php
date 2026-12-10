@@ -66,7 +66,7 @@ final class SpansLimit
      * Called before any attribute work for a span: false means create nothing, the refusal is counted under $type. A
      * duration strictly below the type's minimum is refused without taking a place, so the limit still admits the next
      * span. A minimum of 0, given or not, refuses no duration, a negative one included. The duration of a refused span
-     * is added to its type's sum, a negative one as 0.
+     * is added to its type's sum, a negative one as 0, and the sum stops at PHP_INT_MAX.
      *
      * @param ?int $duration the span's duration in nanoseconds; null skips the minimum, for a span whose place is taken
      *                       before it ends (an outgoing HTTP call) or that is kept whatever its duration (a drop-in, a
@@ -84,7 +84,9 @@ final class SpansLimit
         }
         $this->dropped[$type] = ($this->dropped[$type] ?? 0) + 1;
         if ($duration !== null) {
-            $this->droppedDurations[$type] = ($this->droppedDurations[$type] ?? 0) + \max(0, $duration);
+            $sum = $this->droppedDurations[$type] ?? 0;
+            // Saturated: past the int range the sum would turn into a float, which no reader expects.
+            $this->droppedDurations[$type] = $sum + \min(\PHP_INT_MAX - $sum, \max(0, $duration));
         }
 
         return false;
@@ -132,8 +134,8 @@ final class SpansLimit
 
     /**
      * The summed durations of the spans consume() refused with a duration, by type, in nanoseconds: a type is absent
-     * when none of its refusals had one (an outgoing HTTP call, a drop-in, a failed query past the limit, a span
-     * refused for its size). The time the trace does not show only for a type whose spans never contain one another;
+     * when none of its refusals had one (an outgoing HTTP call, a drop-in, a query past the limit that failed or whose
+     * measure is negative, a span refused for its size). The time the trace does not show only for a type whose spans never contain one another;
      * elsewhere a refused span and the refused spans inside it are both in the sum.
      *
      * @return array<string, int>

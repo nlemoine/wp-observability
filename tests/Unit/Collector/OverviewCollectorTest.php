@@ -203,6 +203,35 @@ final class OverviewCollectorTest extends TestCase
         $this->assertEqualsWithDelta(0.4, $this->root->getAttributes()->get('wp.plugin.dropped_spans_duration_ms'), \PHP_FLOAT_EPSILON);
     }
 
+    /** Present as soon as a refused span was timed, even under a microsecond in all: absent means not timed. */
+    #[Test]
+    public function refusedSpansTimedUnderAMicrosecondWriteAZero(): void
+    {
+        $limit = new SpansLimit(0);
+        $limit->consume('db', 0);
+        $limit->consume('db', 999);
+
+        $this->shutdown($limit);
+
+        $this->assertTrue($this->root->getAttributes()->has('wp.db.dropped_spans_duration_ms'));
+        $this->assertEqualsWithDelta(0.0, $this->root->getAttributes()->get('wp.db.dropped_spans_duration_ms'), \PHP_FLOAT_EPSILON);
+    }
+
+    /** A sum at the end of the int range is still written, and the counters after it too. */
+    #[Test]
+    public function aSaturatedSumIsWrittenAndCostsNoOtherCounter(): void
+    {
+        $GLOBALS['wpdb'] = self::connection(7);
+        $limit = new SpansLimit(0);
+        $limit->consume('db', \PHP_INT_MAX);
+        $limit->consume('db', \PHP_INT_MAX);
+
+        $this->shutdown($limit);
+
+        $this->assertEqualsWithDelta(\intdiv(\PHP_INT_MAX, 1_000) / 1e3, $this->root->getAttributes()->get('wp.db.dropped_spans_duration_ms'), 1.0);
+        $this->assertSame(7, $this->root->getAttributes()->get('wp.db.num_queries'));
+    }
+
     #[Test]
     public function theTypesWhoseSpansNestAreCountedAndNotTimed(): void
     {
