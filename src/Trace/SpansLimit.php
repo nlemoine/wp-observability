@@ -12,7 +12,8 @@ use n5s\WpObservability\Exception\InvalidArgumentException;
  * Elastic APM's span_min_duration: a span shorter than its type's minimum, or past the limit, is refused and its
  * collector creates nothing. Refusals are counted by type (db, http, plugin, dropin, theme, block, custom, otel) for
  * the root span, whichever the reason, as Elastic counts its dropped spans in one figure: a count says how many spans
- * of that type the trace hides, not that it reached the limit. The spans third-party code asks for (custom, otel) also
+ * of that type the trace hides, not that it reached the limit. The durations given with refused spans are summed by
+ * type beside the count, after Elastic's dropped_spans_stats. The spans third-party code asks for (custom, otel) also
  * go through a size limit, on the estimated bytes of what the caller gave them (consumeSize()): the package's own
  * detail spans hold bounded texts, a caller's span holds what it is given. Phases, work spans and the first head and
  * footer of a trace never go through it. consume() after Symfony RateLimiter's LimiterInterface.
@@ -33,6 +34,9 @@ final class SpansLimit
 
     /** @var array<string, int> */
     private array $dropped = [];
+
+    /** @var array<string, int> nanoseconds */
+    private array $droppedDurations = [];
 
     /**
      * @param array<string, int> $minDurations the minimum duration of each type's spans, in nanoseconds; a type without
@@ -61,7 +65,8 @@ final class SpansLimit
     /**
      * Called before any attribute work for a span: false means create nothing, the refusal is counted under $type. A
      * duration strictly below the type's minimum is refused without taking a place, so the limit still admits the next
-     * span. A minimum of 0, given or not, refuses no duration, a negative one included.
+     * span. A minimum of 0, given or not, refuses no duration, a negative one included. The duration of a refused span
+     * is added to its type's sum, a negative one as 0.
      *
      * @param ?int $duration the span's duration in nanoseconds; null skips the minimum, for a span whose place is taken
      *                       before it ends (an outgoing HTTP call) or that is kept whatever its duration (a drop-in, a
@@ -78,6 +83,9 @@ final class SpansLimit
             return true;
         }
         $this->dropped[$type] = ($this->dropped[$type] ?? 0) + 1;
+        if ($duration !== null) {
+            $this->droppedDurations[$type] = ($this->droppedDurations[$type] ?? 0) + \max(0, $duration);
+        }
 
         return false;
     }
@@ -120,5 +128,18 @@ final class SpansLimit
     public function getDroppedCounts(): array
     {
         return $this->dropped;
+    }
+
+    /**
+     * The summed durations of the spans consume() refused with a duration, by type, in nanoseconds: a type is absent
+     * when none of its refusals had one (an outgoing HTTP call, a drop-in, a failed query past the limit, a span
+     * refused for its size). The time the trace does not show only for a type whose spans never contain one another;
+     * elsewhere a refused span and the refused spans inside it are both in the sum.
+     *
+     * @return array<string, int>
+     */
+    public function getDroppedDurations(): array
+    {
+        return $this->droppedDurations;
     }
 }

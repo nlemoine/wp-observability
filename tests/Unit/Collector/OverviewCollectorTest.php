@@ -190,6 +190,49 @@ final class OverviewCollectorTest extends TestCase
     }
 
     #[Test]
+    public function theRefusedQueriesAndPluginLoadsAreTimedInMilliseconds(): void
+    {
+        $limit = new SpansLimit(10, ['db' => 5_000_000, 'plugin' => 1_000_000]);
+        $limit->consume('db', 1_234_567);
+        $limit->consume('db', 2_000_999);
+        $limit->consume('plugin', 400_000);
+
+        $this->shutdown($limit);
+
+        $this->assertEqualsWithDelta(3.235, $this->root->getAttributes()->get('wp.db.dropped_spans_duration_ms'), \PHP_FLOAT_EPSILON, 'the sum, cut at the microsecond');
+        $this->assertEqualsWithDelta(0.4, $this->root->getAttributes()->get('wp.plugin.dropped_spans_duration_ms'), \PHP_FLOAT_EPSILON);
+    }
+
+    #[Test]
+    public function theTypesWhoseSpansNestAreCountedAndNotTimed(): void
+    {
+        $limit = new SpansLimit(0);
+        foreach (['theme', 'block', 'custom', 'otel', 'http', 'dropin'] as $type) {
+            $limit->consume($type, 2_000_000);
+        }
+
+        $this->shutdown($limit);
+
+        foreach (['theme', 'block', 'custom', 'otel', 'http', 'dropin'] as $type) {
+            $this->assertSame(1, $this->root->getAttributes()->get(\sprintf('wp.%s.dropped_spans_count', $type)));
+            $this->assertFalse($this->root->getAttributes()->has(\sprintf('wp.%s.dropped_spans_duration_ms', $type)), $type);
+        }
+    }
+
+    #[Test]
+    public function aRefusedQueryWithoutADurationIsNotTimed(): void
+    {
+        $limit = new SpansLimit(0);
+        $limit->consume('db');
+
+        $this->shutdown($limit);
+
+        $this->assertSame(1, $this->root->getAttributes()->get('wp.db.dropped_spans_count'));
+        $this->assertFalse($this->root->getAttributes()->has('wp.db.dropped_spans_duration_ms'));
+        $this->assertFalse($this->root->getAttributes()->has('wp.plugin.dropped_spans_duration_ms'));
+    }
+
+    #[Test]
     public function aCompleteTraceHasNoDroppedCount(): void
     {
         $limit = new SpansLimit(1);

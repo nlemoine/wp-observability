@@ -121,6 +121,57 @@ final class SpansLimitTest extends TestCase
     }
 
     #[Test]
+    public function theDurationsOfRefusedSpansAreSummedByType(): void
+    {
+        $limit = new SpansLimit(1, ['db' => 1_000, 'plugin' => 1_000]);
+
+        $this->assertFalse($limit->consume('db', 400), 'under the minimum');
+        $this->assertTrue($limit->consume('db', 2_000), 'admitted: not in the sum');
+        $this->assertFalse($limit->consume('db', 3_000), 'past the limit');
+        $this->assertFalse($limit->consume('plugin', 999));
+
+        $this->assertSame(['db' => 3_400, 'plugin' => 999], $limit->getDroppedDurations());
+    }
+
+    #[Test]
+    public function aRefusalWithoutADurationIsCountedAndNotTimed(): void
+    {
+        $limit = new SpansLimit(0, [], 5);
+
+        $this->assertFalse($limit->consume('http'));
+        $this->assertFalse($limit->consume('db'));
+        $this->assertFalse($limit->consume('db', 0), 'a duration of 0 is one');
+        $limit->drop('custom');
+        $this->assertFalse($limit->consumeSize('otel', 6));
+
+        $this->assertSame(['http' => 1, 'db' => 2, 'custom' => 1, 'otel' => 1], $limit->getDroppedCounts());
+        $this->assertSame(['db' => 0], $limit->getDroppedDurations());
+    }
+
+    #[Test]
+    public function aNegativeDurationAddsNothingToTheSum(): void
+    {
+        $limit = new SpansLimit(0);
+
+        $this->assertFalse($limit->consume('custom', 500));
+        // An end before the start, which a caller may give: refused by the limit, never taken off the sum.
+        $this->assertFalse($limit->consume('custom', -200));
+
+        $this->assertSame(['custom' => 500], $limit->getDroppedDurations());
+    }
+
+    #[Test]
+    public function nothingAdmittedIsTimed(): void
+    {
+        $limit = new SpansLimit(10, ['db' => 1_000]);
+
+        $this->assertTrue($limit->consume('db', 5_000));
+        $this->assertTrue($limit->consume('plugin', 5_000));
+
+        $this->assertSame([], $limit->getDroppedDurations());
+    }
+
+    #[Test]
     public function aTypeWithoutAMinimumKeepsAnyDuration(): void
     {
         $limit = new SpansLimit(10, ['block' => 1_000_000]);

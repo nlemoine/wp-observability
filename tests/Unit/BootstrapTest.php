@@ -1041,6 +1041,7 @@ final class BootstrapTest extends TestCase
         }
 
         $this->assertSame(1, $tracer->getRootSpan()->getAttributes()->get('wp.plugin.dropped_spans_count'), 'the first must-use plugin load has a start: the phases fixed the end of wp.bootstrap before it was measured');
+        $this->assertIsFloat($tracer->getRootSpan()->getAttributes()->get('wp.plugin.dropped_spans_duration_ms'), 'and its time is on the root');
         $tracer->end();
     }
 
@@ -1994,6 +1995,7 @@ final class BootstrapTest extends TestCase
         }
 
         $this->assertSame(1, $tracer->getRootSpan()->getAttributes()->get('wp.db.dropped_spans_count'));
+        $this->assertEqualsWithDelta(1.9, $tracer->getRootSpan()->getAttributes()->get('wp.db.dropped_spans_duration_ms'), \PHP_FLOAT_EPSILON, 'the refused query only');
         $tracer->end();
         $this->assertInstanceOf(SpanData::class, $processor->get('SELECT wp_options'));
         $this->assertNull($processor->get('SELECT wp_posts'));

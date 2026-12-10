@@ -12,9 +12,10 @@ use n5s\WpObservability\Trace\Tracer;
 /**
  * Root counters on every request, exported or not: the query count WordPress keeps without SAVEQUERIES, the hits and
  * misses its object cache counts, the peak memory, the CPU time, and the detail spans SpansLimit refused, by type, past
- * the limit or under their type's minimum duration. Written last on the shutdown action, so queries run during it
- * count; what later shutdown functions do (wp_cache_close(), a plugin's register_shutdown_function()) does not. After
- * Query Monitor's overview collector, which reports memory and time.
+ * the limit or under their type's minimum duration, with the time the refused queries and plugin loads took. Written
+ * last on the shutdown action, so queries run during it count; what later shutdown functions do (wp_cache_close(), a
+ * plugin's register_shutdown_function()) does not. After Query Monitor's overview collector, which reports memory and
+ * time.
  */
 final readonly class OverviewCollector implements CollectorInterface
 {
@@ -30,6 +31,13 @@ final readonly class OverviewCollector implements CollectorInterface
         'wp.object_cache.hits' => ['wp_object_cache', 'cache_hits'],
         'wp.object_cache.misses' => ['wp_object_cache', 'cache_misses'],
     ];
+
+    /**
+     * The types whose refused spans are also timed: a query and a plugin load never contain another of their type, so
+     * the sum of the refused ones is time the trace does not show. Theme, block and third-party spans nest, and a sum
+     * would count a refused container and the refused spans inside it twice.
+     */
+    private const array TIMED_TYPES = ['db', 'plugin'];
 
     /** The getrusage() keys of user and system CPU time, by the microseconds one unit of each is worth. */
     private const array USAGE_KEYS = [
@@ -78,6 +86,13 @@ final readonly class OverviewCollector implements CollectorInterface
         // trace hides, whichever the reason: with a minimum duration it no longer means that the trace reached the limit.
         foreach ($this->limit->getDroppedCounts() as $type => $count) {
             $root->setAttribute(\sprintf('wp.%s.dropped_spans_count', $type), $count);
+        }
+        // In milliseconds with the microseconds, as php.cpu.time_ms.
+        $durations = $this->limit->getDroppedDurations();
+        foreach (self::TIMED_TYPES as $type) {
+            if (isset($durations[$type])) {
+                $root->setAttribute(\sprintf('wp.%s.dropped_spans_duration_ms', $type), \intdiv($durations[$type], 1_000) / 1e3);
+            }
         }
         // Last, what a drop-in may replace, each after the counters it must not cost: the connection (db.php), then the
         // object cache (object-cache.php). isset() reads a public property, or a proxy's __isset(), and never throws on
