@@ -209,7 +209,8 @@ final class BootstrapSpoolTest extends TestCase
     }
 
     /**
-     * A boot sending through the client, with the spool, a record logged.
+     * A boot sending through the client, with the spool, a record logged. host.name is turned off before the options,
+     * so that the reads of the host's name counted are the identity's.
      *
      * @param array<string, string> $variables over the generic endpoint
      */
@@ -217,6 +218,7 @@ final class BootstrapSpoolTest extends TestCase
     {
         $factory = new Psr17Factory();
         $bootstrap = $this->bootstrap($variables + ['OTEL_EXPORTER_OTLP_ENDPOINT' => self::ENDPOINT])
+            ->withHostName(false)
             ->withHttpClient($client, $factory, $factory)
             ->withLogger($logger)
             ->withSpool($spool ?? $this->spool);
@@ -277,7 +279,7 @@ final class BootstrapSpoolTest extends TestCase
     }
 
     /** @return array<string, mixed> the service.instance.id of each signal's first entry, null where its resource has none */
-    private function entryIds(): array
+    private function entryIds(string $key = 'service.instance.id'): array
     {
         $ids = [];
         foreach ($this->entries() as $signal => $entries) {
@@ -288,7 +290,7 @@ final class BootstrapSpoolTest extends TestCase
             $this->assertIsArray($resource);
             $this->assertIsArray($resource['attributes']);
             $attributes = \array_column($resource['attributes'], 'value', 'key');
-            $value = $attributes['service.instance.id'] ?? null;
+            $value = $attributes[$key] ?? null;
             $ids[$signal] = \is_array($value) ? ($value['stringValue'] ?? null) : null;
         }
         \ksort($ids);
@@ -573,6 +575,20 @@ final class BootstrapSpoolTest extends TestCase
         $id = $isOn ? self::HOST_ID : null;
         $this->assertSame($metrics ? ['logs' => $id, 'metrics' => $id, 'traces' => $id] : ['logs' => $id, 'traces' => $id], $this->entryIds());
         $this->assertSame($isOn ? ['gethostname'] : [], $this->calls);
+        $this->assertSame([], $logger->records);
+    }
+
+    /** Every signal's entry carries the name of the host that wrote it, read once with the identity of that host. */
+    #[Test]
+    public function theEntriesOfABootThatSpoolsCarryTheHostsName(): void
+    {
+        $logger = new TestLogger();
+
+        $this->flushAll($this->boot($this->answering(), self::METRICS, static fn (Bootstrap $bootstrap): Bootstrap => $bootstrap->withHostName(), $logger));
+
+        $this->assertSame(['logs' => 'web-1', 'metrics' => 'web-1', 'traces' => 'web-1'], $this->entryIds('host.name'));
+        $this->assertSame(['logs' => self::HOST_ID, 'metrics' => self::HOST_ID, 'traces' => self::HOST_ID], $this->entryIds());
+        $this->assertSame(['gethostname'], $this->calls);
         $this->assertSame([], $logger->records);
     }
 

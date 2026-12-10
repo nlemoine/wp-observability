@@ -27,9 +27,17 @@ final readonly class ResourceInfo
      *                                   after, wins over it too
      * @param ?string $serviceVersion written as service.version when given; OTEL_RESOURCE_ATTRIBUTES, merged after,
      *                                wins over it too
+     * @param ?string $hostName written as host.name when given; OTEL_RESOURCE_ATTRIBUTES, merged after, wins over it too
      */
-    public static function defaultResource(string $serviceName, string $packageVersion, ?string $environment = null, ?string $serviceInstanceId = null, ?string $serviceVersion = null): self
-    {
+    public static function defaultResource(
+        string $serviceName,
+        string $packageVersion,
+        ?string $environment = null,
+        ?string $serviceInstanceId = null,
+        ?string $serviceVersion = null,
+        ?string $hostName = null,
+    ): self {
+
         $attributes = ['service.name' => $serviceName];
         if ($serviceVersion !== null) {
             $attributes['service.version'] = $serviceVersion;
@@ -44,6 +52,9 @@ final readonly class ResourceInfo
         ];
         if (\in_array($environment, self::ENVIRONMENT_TYPES, true)) {
             $attributes['deployment.environment.name'] = $environment;
+        }
+        if ($hostName !== null) {
+            $attributes['host.name'] = $hostName;
         }
 
         return new self(Attributes::create($attributes));

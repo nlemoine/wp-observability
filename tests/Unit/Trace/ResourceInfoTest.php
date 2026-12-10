@@ -200,4 +200,28 @@ final class ResourceInfoTest extends TestCase
 
         $this->assertSame('eu-1', $resource->attributes->get('service.instance.id'));
     }
+
+    #[Test]
+    public function theDefaultResourceWritesTheHostNameItIsGivenLast(): void
+    {
+        $resource = ResourceInfo::defaultResource('shop', '1.2.3', 'staging', hostName: 'web-1');
+
+        $this->assertSame([
+            'service.name' => 'shop',
+            'telemetry.sdk.name' => 'n5s/wp-observability',
+            'telemetry.sdk.language' => 'php',
+            'telemetry.sdk.version' => '1.2.3',
+            'deployment.environment.name' => 'staging',
+            'host.name' => 'web-1',
+        ], $resource->attributes->toArray());
+        $this->assertFalse(ResourceInfo::defaultResource('shop', '1.2.3')->attributes->has('host.name'));
+    }
+
+    #[Test]
+    public function aConfiguredHostNameWinsWhenMergedAfter(): void
+    {
+        $resource = ResourceInfo::defaultResource('shop', '1.2.3', hostName: 'web-1')->merge(Attributes::create(['host.name' => 'front-a']));
+
+        $this->assertSame('front-a', $resource->attributes->get('host.name'));
+    }
 }

@@ -36,7 +36,7 @@ if (\PHP_SAPI !== 'cli' && !\in_array(\preg_replace('/:\d+$/', '', (string) ($_S
     $unknown = \array_diff(WPOBS_FLAGS, [
         // Read here, before the boot.
         'cache', 'server-timing', 'meta', 'sql', 'no-finish', 'no-package', 'collector', 'no-propagator',
-        'gzip', 'batches', 'timeout', 'unreachable', 'metrics', 'instance', 'no-instance', 'sql-metrics', 'no-savequeries',
+        'gzip', 'batches', 'timeout', 'unreachable', 'metrics', 'instance', 'no-instance', 'no-host', 'sql-metrics', 'no-savequeries',
         'spool', 'spool-unwritable', 'spool-redis', 'spool-redis-unreachable',
         'no-tracecontext', 'targets-receiver', 'targets-other', 'channels', 'db-unreachable',
         'client-address', 'capture-headers', 'no-recording',
@@ -176,6 +176,9 @@ if (!\in_array('no-package', WPOBS_FLAGS, true)) {
         }
         if ($has('no-instance')) {
             $bootstrap->withServiceInstance(false);
+        }
+        if ($has('no-host')) {
+            $bootstrap->withHostName(false);
         }
         if ($has('sql-metrics')) {
             $bootstrap->withSqlQueriesMetrics();

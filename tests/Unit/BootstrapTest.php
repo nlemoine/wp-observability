@@ -3464,6 +3464,7 @@ final class BootstrapTest extends TestCase
         [$gethostname, $getmypid] = $this->serviceInstanceSeams($calls);
         $factory = new Psr17Factory();
         $tracer = $this->bootstrap(['OTEL_EXPORTER_OTLP_ENDPOINT' => self::ENDPOINT, 'OTEL_METRICS_EXPORTER' => 'otlp'], gethostname: $gethostname, getmypid: $getmypid)
+            ->withHostName(false)
             ->withHttpClient($client, $factory, $factory)
             ->withLogger($logger)
             ->boot();
@@ -3984,7 +3985,7 @@ final class BootstrapTest extends TestCase
         $factory = new Psr17Factory();
         $variables = ['OTEL_METRICS_EXPORTER' => 'otlp', 'OTEL_EXPORTER_OTLP_TRACES_ENDPOINT' => self::ENDPOINT . '/v1/traces', 'OTEL_EXPORTER_OTLP_METRICS_ENDPOINT' => 'collector:4318'];
 
-        $tracer = $this->bootstrap($variables, gethostname: $gethostname, getmypid: $getmypid)->withLogger($logger)->withHttpClient($answering, $factory, $factory)->boot();
+        $tracer = $this->bootstrap($variables, gethostname: $gethostname, getmypid: $getmypid)->withHostName(false)->withLogger($logger)->withHttpClient($answering, $factory, $factory)->boot();
 
         $this->assertInstanceOf(Tracer::class, $tracer);
         $this->assertSame([
@@ -4031,6 +4032,7 @@ final class BootstrapTest extends TestCase
         [$gethostname, $getmypid] = $this->serviceInstanceSeams($calls);
         $factory = new Psr17Factory();
         $tracer = $this->bootstrap(['OTEL_EXPORTER_OTLP_ENDPOINT' => self::ENDPOINT, 'OTEL_METRICS_EXPORTER' => 'prometheus'], gethostname: $gethostname, getmypid: $getmypid)
+            ->withHostName(false)
             ->withHttpClient($client, $factory, $factory)
             ->withLogger($logger)
             ->boot();
@@ -4644,7 +4646,8 @@ final class BootstrapTest extends TestCase
 
     /**
      * A boot exporting both signals to ENDPOINT, a record logged, then flushed as handleShutdown() does: the service.instance.id
-     * of each request's resource, by signal, null where it has none.
+     * of each request's resource, by signal, null where it has none. host.name is turned off before the options, so
+     * that the identity alone reads the host's name: the reads counted are its own.
      *
      * @param \Closure(Bootstrap): Bootstrap $configure the builder's options, withServiceInstance() among them
      * @param array<string, string> $variables added to the endpoint
@@ -4656,6 +4659,22 @@ final class BootstrapTest extends TestCase
      */
     private function bootServiceInstance(\Closure $configure, TestLogger $logger, array $variables = [], ?\Closure $functionExists = null, ?\Closure $gethostname = null, ?\Closure $getmypid = null, ?array $constants = null): array
     {
+        return $this->bootResourceAttribute('service.instance.id', static fn (Bootstrap $bootstrap): Bootstrap => $configure($bootstrap->withHostName(false)), $logger, $variables, $functionExists, $gethostname, $getmypid, $constants);
+    }
+
+    /**
+     * The same boot for any resource attribute: its value on each request's resource, by signal, null where it has none.
+     *
+     * @param \Closure(Bootstrap): Bootstrap $configure the builder's options
+     * @param array<string, string> $variables added to the endpoint
+     * @param ?\Closure(string): bool $functionExists
+     * @param ?\Closure(): (string|false) $gethostname
+     * @param ?\Closure(): (int|false) $getmypid
+     * @param ?array<string, mixed> $constants the WordPress constants the boot sees, see bootstrap()
+     * @return array<string, mixed>
+     */
+    private function bootResourceAttribute(string $key, \Closure $configure, TestLogger $logger, array $variables = [], ?\Closure $functionExists = null, ?\Closure $gethostname = null, ?\Closure $getmypid = null, ?array $constants = null): array
+    {
         $client = $this->answering();
         $factory = new Psr17Factory();
         $bootstrap = $this->bootstrap($variables + ['OTEL_EXPORTER_OTLP_ENDPOINT' => self::ENDPOINT], functionExists: $functionExists, gethostname: $gethostname, getmypid: $getmypid, constants: $constants);
@@ -4666,7 +4685,7 @@ final class BootstrapTest extends TestCase
         // The next boot of the test is another process's.
         Observability::set(null);
 
-        return $this->serviceInstanceIds($client->requests);
+        return $this->serviceInstanceIds($client->requests, $key);
     }
 
     /**
@@ -4674,9 +4693,9 @@ final class BootstrapTest extends TestCase
      * @return array<string, mixed> the service.instance.id of each request's resource, by signal, null where it has none:
      *                              the logs and the traces, then the metrics when they run
      */
-    private function serviceInstanceIds(array $requests): array
+    private function serviceInstanceIds(array $requests, string $key = 'service.instance.id'): array
     {
-        $ids = $this->resourceIds($requests);
+        $ids = $this->resourceIds($requests, $key);
         $this->assertContains(\array_keys($ids), [['logs', 'traces'], ['logs', 'traces', 'metrics']]);
 
         return $ids;
@@ -4686,7 +4705,7 @@ final class BootstrapTest extends TestCase
      * @param list<RequestInterface> $requests
      * @return array<string, mixed> the service.instance.id of each request's resource, by signal, null where it has none
      */
-    private function resourceIds(array $requests): array
+    private function resourceIds(array $requests, string $key = 'service.instance.id'): array
     {
         $ids = [];
         foreach ($requests as $request) {
@@ -4699,7 +4718,7 @@ final class BootstrapTest extends TestCase
                 default => $body['resourceSpans'][0]['resource'],
             };
             $attributes = \array_column($resource['attributes'], 'value', 'key');
-            $ids[$signal] = $attributes['service.instance.id']['stringValue'] ?? null;
+            $ids[$signal] = $attributes[$key]['stringValue'] ?? null;
         }
 
         return $ids;
@@ -5203,7 +5222,7 @@ final class BootstrapTest extends TestCase
         $client = $this->answering();
         $logger = new TestLogger();
 
-        $tracer = $configure($this->bootstrap(['OTEL_EXPORTER_OTLP_ENDPOINT' => self::ENDPOINT, 'OTEL_METRICS_EXPORTER' => 'otlp'], gethostname: $gethostname, getmypid: $getmypid), $client, new Psr17Factory(), $logger)->boot();
+        $tracer = $configure($this->bootstrap(['OTEL_EXPORTER_OTLP_ENDPOINT' => self::ENDPOINT, 'OTEL_METRICS_EXPORTER' => 'otlp'], gethostname: $gethostname, getmypid: $getmypid)->withHostName(false), $client, new Psr17Factory(), $logger)->boot();
         $this->assertInstanceOf(Tracer::class, $tracer);
         Observability::get()->getLogger()->info('order paid');
         $this->flushAll($tracer);
@@ -5211,6 +5230,197 @@ final class BootstrapTest extends TestCase
         $this->assertSame(['logs' => null, 'traces' => null, 'metrics' => null], $this->serviceInstanceIds($client->requests));
         $this->assertSame([], $calls);
         $this->assertSame([], $logger->records);
+    }
+
+    private const string HOST_NAME_UNREADABLE = '[wp-observability] Bootstrap::withHostName() is ignored: the host name cannot be read (gethostname() is disabled or failed), so no host.name is added.';
+
+    /** @return iterable<string, array{\Closure(Bootstrap): Bootstrap, bool}> the builder's options, then whether the name is written */
+    public static function hostNames(): iterable
+    {
+        yield 'not called' => [static fn (Bootstrap $bootstrap): Bootstrap => $bootstrap, true];
+        yield 'turned on' => [static fn (Bootstrap $bootstrap): Bootstrap => $bootstrap->withHostName(), true];
+        yield 'turned off' => [static fn (Bootstrap $bootstrap): Bootstrap => $bootstrap->withHostName(false), false];
+        yield 'turned off, then on' => [static fn (Bootstrap $bootstrap): Bootstrap => $bootstrap->withHostName(false)->withHostName(), true];
+        yield 'turned on, then off' => [static fn (Bootstrap $bootstrap): Bootstrap => $bootstrap->withHostName()->withHostName(false), false];
+    }
+
+    /**
+     * host.name is what gethostname() answers, on the resource of the three signals, unless the site turned it off. The
+     * identity is off here: the one read is the name's own, and there is none when the name is off.
+     *
+     * @param \Closure(Bootstrap): Bootstrap $configure
+     */
+    #[Test]
+    #[DataProvider('hostNames')]
+    public function theHostsNameIsOnEverySignalsResourceUnlessTurnedOff(\Closure $configure, bool $isOn): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $logger = new TestLogger();
+        $calls = [];
+        [$gethostname, $getmypid] = $this->serviceInstanceSeams($calls);
+
+        $names = $this->bootResourceAttribute('host.name', static fn (Bootstrap $bootstrap): Bootstrap => $configure($bootstrap->withServiceInstance(false)), $logger, ['OTEL_METRICS_EXPORTER' => 'otlp'], gethostname: $gethostname, getmypid: $getmypid);
+
+        $name = $isOn ? 'web-1' : null;
+        $this->assertSame(['logs' => $name, 'traces' => $name, 'metrics' => $name], $names);
+        $this->assertSame($isOn ? ['gethostname'] : [], $calls, 'read once for the three signals');
+        $this->assertSame([], $logger->records);
+    }
+
+    #[Test]
+    public function theHostsNameIsReadOnceForItselfAndForTheIdentity(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $calls = [];
+        [$gethostname, $getmypid] = $this->serviceInstanceSeams($calls);
+        $configure = static fn (Bootstrap $bootstrap): Bootstrap => $bootstrap;
+
+        $names = $this->bootResourceAttribute('host.name', $configure, new TestLogger(), ['OTEL_METRICS_EXPORTER' => 'otlp'], gethostname: $gethostname, getmypid: $getmypid);
+        $this->assertSame(['gethostname', 'getmypid'], $calls);
+        $ids = $this->bootResourceAttribute('service.instance.id', $configure, new TestLogger(), ['OTEL_METRICS_EXPORTER' => 'otlp'], gethostname: $gethostname, getmypid: $getmypid);
+
+        $this->assertSame(['logs' => 'web-1', 'traces' => 'web-1', 'metrics' => 'web-1'], $names);
+        $this->assertSame(['logs' => self::SERVICE_INSTANCE_ID, 'traces' => self::SERVICE_INSTANCE_ID, 'metrics' => self::SERVICE_INSTANCE_ID], $ids, 'the identity beside it, from the same name');
+    }
+
+    /** A WP-CLI run has no identity unless asked, and names its host as a request does. */
+    #[Test]
+    public function underWpCliTheHostsNameIsWrittenToo(): void
+    {
+        $logger = new TestLogger();
+        $calls = [];
+        [$gethostname, $getmypid] = $this->serviceInstanceSeams($calls);
+
+        $names = $this->bootResourceAttribute('host.name', static fn (Bootstrap $bootstrap): Bootstrap => $bootstrap, $logger, gethostname: $gethostname, getmypid: $getmypid, constants: $this->wpCliConstants());
+
+        $this->assertSame(['logs' => 'web-1', 'traces' => 'web-1'], $names);
+        // getmypid() for the root's process.pid, which every WP-CLI root reads.
+        $this->assertSame(['getmypid', 'gethostname'], $calls);
+        $this->assertSame([], $logger->records);
+    }
+
+    /** @return iterable<string, array{\Closure(Bootstrap): Bootstrap}> */
+    public static function siteHostNames(): iterable
+    {
+        yield 'not called' => [static fn (Bootstrap $bootstrap): Bootstrap => $bootstrap];
+        yield 'turned on' => [static fn (Bootstrap $bootstrap): Bootstrap => $bootstrap->withHostName()];
+        yield 'turned off' => [static fn (Bootstrap $bootstrap): Bootstrap => $bootstrap->withHostName(false)];
+    }
+
+    /**
+     * The site's own host.name wins whatever the option, nothing is read and nothing is said: the environment decides.
+     *
+     * @param \Closure(Bootstrap): Bootstrap $configure
+     */
+    #[Test]
+    #[DataProvider('siteHostNames')]
+    public function aHostNameInTheEnvironmentWinsAndNothingIsReadOrSaid(\Closure $configure): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $logger = new TestLogger();
+        $calls = [];
+        [$gethostname, $getmypid] = $this->serviceInstanceSeams($calls);
+        // No gethostname() either: a site that names its hosts itself is told nothing about it.
+        $functionExists = static fn (string $name): bool => $name !== 'gethostname' && \function_exists($name);
+
+        $names = $this->bootResourceAttribute('host.name', static fn (Bootstrap $bootstrap): Bootstrap => $configure($bootstrap->withServiceInstance(false)), $logger, ['OTEL_RESOURCE_ATTRIBUTES' => 'host.name=front-a'], $functionExists, $gethostname, $getmypid);
+
+        $this->assertSame(['logs' => 'front-a', 'traces' => 'front-a'], $names);
+        $this->assertSame([], $calls);
+        $this->assertSame([], $logger->records);
+    }
+
+    /** An empty value (a template whose variable is unset) counts as none: the host's own name replaces it. */
+    #[Test]
+    public function anEmptyHostNameInTheEnvironmentCountsAsNone(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $logger = new TestLogger();
+        $calls = [];
+        [$gethostname, $getmypid] = $this->serviceInstanceSeams($calls);
+
+        $on = $this->bootResourceAttribute('host.name', static fn (Bootstrap $bootstrap): Bootstrap => $bootstrap, $logger, ['OTEL_RESOURCE_ATTRIBUTES' => 'host.name=,team=a'], gethostname: $gethostname, getmypid: $getmypid);
+        $off = $this->bootResourceAttribute('host.name', static fn (Bootstrap $bootstrap): Bootstrap => $bootstrap->withHostName(false), $logger, ['OTEL_RESOURCE_ATTRIBUTES' => 'host.name=,team=a'], gethostname: $gethostname, getmypid: $getmypid);
+
+        $this->assertSame(['logs' => 'web-1', 'traces' => 'web-1'], $on);
+        $this->assertSame(['logs' => '', 'traces' => ''], $off, 'turned off, the empty value is the site\'s own');
+        $this->assertSame(['gethostname'], $calls);
+        $this->assertSame([], $logger->records);
+    }
+
+    /** @return iterable<string, array{\Closure(Bootstrap): Bootstrap, list<string>, string|false, list<string>, ?string}> */
+    public static function unreadableHostNames(): iterable
+    {
+        $options = [
+            'not called' => [static fn (Bootstrap $bootstrap): Bootstrap => $bootstrap, null],
+            'turned on' => [static fn (Bootstrap $bootstrap): Bootstrap => $bootstrap->withHostName(), self::HOST_NAME_UNREADABLE],
+        ];
+        foreach ($options as $option => [$configure, $message]) {
+            yield $option . ', gethostname() missing' => [$configure, ['gethostname'], 'web-1', [], $message];
+            yield $option . ', gethostname() failing' => [$configure, [], false, ['gethostname'], $message];
+            yield $option . ', an empty host name' => [$configure, [], '', ['gethostname'], $message];
+        }
+        yield 'turned off, gethostname() missing' => [static fn (Bootstrap $bootstrap): Bootstrap => $bootstrap->withHostName(false), ['gethostname'], 'web-1', [], null];
+    }
+
+    /**
+     * A host that cannot name itself gets no host.name, read once at most. Only the site that called withHostName()
+     * is told: by default the name is a bonus, and a shared host that disables gethostname() must not log on each request.
+     *
+     * @param \Closure(Bootstrap): Bootstrap $configure
+     * @param list<string> $missing
+     * @param list<string> $called
+     */
+    #[Test]
+    #[DataProvider('unreadableHostNames')]
+    public function anUnreadableHostNameIsLeftOutAndSaidOnlyToASiteThatAsked(\Closure $configure, array $missing, string|false $host, array $called, ?string $message): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $logger = new TestLogger();
+        $calls = [];
+        [$gethostname, $getmypid] = $this->serviceInstanceSeams($calls, $host);
+        $functionExists = static fn (string $name): bool => !\in_array($name, $missing, true) && \function_exists($name);
+
+        $names = $this->bootResourceAttribute('host.name', static fn (Bootstrap $bootstrap): Bootstrap => $configure($bootstrap->withServiceInstance(false)), $logger, ['OTEL_METRICS_EXPORTER' => 'otlp'], $functionExists, $gethostname, $getmypid);
+
+        $this->assertSame(['logs' => null, 'traces' => null, 'metrics' => null], $names);
+        $this->assertSame($called, $calls);
+        $this->assertSame($message === null ? [] : [[LogLevel::WARNING, $message]], $this->messages($logger));
+    }
+
+    /** @return iterable<string, array{\Closure(Bootstrap): Bootstrap, int}> the builder's options, then the lines said */
+    public static function throwingHostNameReads(): iterable
+    {
+        yield 'not called' => [static fn (Bootstrap $bootstrap): Bootstrap => $bootstrap, 1];
+        yield 'turned on' => [static fn (Bootstrap $bootstrap): Bootstrap => $bootstrap->withHostName(), 2];
+    }
+
+    /**
+     * A read that throws costs the name only: the failure is the package's, logged once by its Rescue, and the request
+     * exports without host.name.
+     *
+     * @param \Closure(Bootstrap): Bootstrap $configure
+     */
+    #[Test]
+    #[DataProvider('throwingHostNameReads')]
+    public function aThrowingReadCostsTheHostNameOnly(\Closure $configure, int $lines): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $logger = new TestLogger();
+        // A site's error handler throwing on the warning gethostname() raises when it fails.
+        $gethostname = static fn (): string => throw new \ErrorException('gethostname(): Unable to fetch host [22]: Invalid argument');
+
+        $names = $this->bootResourceAttribute('host.name', $configure, $logger, ['OTEL_METRICS_EXPORTER' => 'otlp'], gethostname: $gethostname, getmypid: static fn (): int => 4242);
+
+        $this->assertSame(['logs' => null, 'traces' => null, 'metrics' => null], $names);
+        $messages = $this->messages($logger);
+        // The identity, on with the metrics, shares the read: its own line follows.
+        $this->assertCount($lines + 1, $messages);
+        $this->assertSame(LogLevel::ERROR, $messages[0][0]);
+        $this->assertIsString($messages[0][1]);
+        $this->assertStringStartsWith('[wp-observability] ErrorException: gethostname(): Unable to fetch host', $messages[0][1]);
+        $this->assertSame([LogLevel::WARNING, self::SERVICE_INSTANCE_UNREADABLE_BY_DEFAULT], $messages[1]);
+        $this->assertSame($lines === 2 ? [LogLevel::WARNING, self::HOST_NAME_UNREADABLE] : null, $messages[2] ?? null);
     }
 
     /**

@@ -174,7 +174,7 @@ A point carries its end and no start time, which OpenTelemetry allows when the s
 
 A reader that turns delta points into running totals (the Collector's `delta_to_cumulative`, Better Stack) drops a point stamped earlier than one of its series it already took. PHP workers writing the same series at once arrive out of order, the receiver still answers 200, and the package never knows: even with a Collector on the same host, a tenth to a third of the points can be lost as soon as a few requests run at once.
 
-So whenever a request served over HTTP exports metrics, the package adds `service.instance.id` to the resource, one value per PHP process (a PHP-FPM worker, an Apache child). Each worker writes its own series and sends its metrics before its next request, so they arrive in order. The value is the UUID version 5 of the host name and the process id, under the OpenTelemetry convention's namespace, so neither leaves the host. Hosts or containers that share a host name produce the same identities (process ids repeat across containers): give each a distinct host name. The spans and log records carry it too. With a [spool](#with-a-spool) it is one per host instead.
+So whenever a request served over HTTP exports metrics, the package adds `service.instance.id` to the resource, one value per PHP process (a PHP-FPM worker, an Apache child). Each worker writes its own series and sends its metrics before its next request, so they arrive in order. The value is the UUID version 5 of the host name and the process id, under the OpenTelemetry convention's namespace: the process id never leaves the host, and the host name leaves only as [`host.name`](root-span.md#resource). Hosts or containers that share a host name produce the same identities (process ids repeat across containers): give each a distinct host name. The spans and log records carry it too. With a [spool](#with-a-spool) it is one per host instead.
 
 ### Its cost
 
@@ -210,7 +210,7 @@ With a [spool](spool.md), a request served over HTTP writes its points to the sp
 - A window holds at most 2,000 series per metric, as a request does. Past it, the points of a new series add up in the metric's `otel.metric.overflow` point, without context or name: a site with more request names than that in one window keeps its totals and loses their split, and each counter keeps the first names it met.
 - `service.instance.id` is the UUID version 5 of the host name alone, under the same switches, also on spans and log records: one host writes one set of series, and two hosts' drains stay apart.
 - WP-CLI runs and command-line scripts skip the spool and send your own metrics themselves, with no identity unless asked; the host identity keeps the drain's points apart from theirs.
-- Hosts that share one spool [on Redis](spool.md#on-redis) have one drain: there `withServiceInstance(false)` gives one set of series for the site, unless runs record the same metrics.
+- Hosts that share one spool [on Redis](spool.md#on-redis) have one drain: there `withServiceInstance(false)` with `withHostName(false)` gives one set of series for the site, unless runs record the same metrics.
 
 ## Straight to a backend
 

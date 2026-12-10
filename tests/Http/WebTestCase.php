@@ -88,6 +88,18 @@ abstract class WebTestCase extends TestCase
         ];
     }
 
+    /**
+     * The host name PHP reads in $server's service: the resource's host.name, and what a spooled resource's identity is
+     * computed from.
+     */
+    protected function getHostName(string $server): string
+    {
+        [$exitCode, $output, $errors] = self::getCompose()->exec($server === 'nginx' ? 'fpm' : 'apache', ['php', '-r', 'echo gethostname();']);
+        $this->assertSame(0, $exitCode, $errors);
+
+        return $output;
+    }
+
     /** The stack of this checkout, started. */
     protected static function getCompose(): Compose
     {
