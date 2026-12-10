@@ -106,15 +106,7 @@ Observability::get()->getLogger()->warning('Stock low for {sku}', ['sku' => $sku
 
 ## Documentation
 
-The full reference lives in [`docs/`](docs/README.md), also published at [wp-observability.n5s.dev](https://wp-observability.n5s.dev):
-
-- Getting started: [Configuration](docs/configuration.md).
-- Reading a trace: [Root span](docs/root-span.md), [Phases](docs/phases.md), [Detail spans](docs/detail-spans.md).
-- Errors and logs: [Errors](docs/errors.md), [Logs](docs/logs.md), [Log channels](docs/log-channels.md).
-- Metrics: [Metrics](docs/metrics.md).
-- Instrumentation: [Instrumenting your own code](docs/instrumentation.md), [OpenTelemetry bridge](docs/opentelemetry.md).
-- Browser: [Browser trace context](docs/browser.md), [Browser SDK recipes](docs/browser-sdks.md).
-- Runtime: [WP-CLI](docs/wp-cli.md), [Trace propagation](docs/propagation.md), [Server-Timing](docs/server-timing.md), [End of request](docs/end-of-request.md), [OpenTelemetry Collector](docs/collector.md), [Spool](docs/spool.md).
+The full reference is published at [wp-observability.n5s.dev](https://wp-observability.n5s.dev). Its Markdown sources live in [`docs/`](docs/README.md).
 
 ## Not supported
 
