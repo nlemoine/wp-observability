@@ -428,7 +428,7 @@ final class Bootstrap // phpcs:ignore Syde.Classes.PropertyLimit.TooManyProperti
     /**
      * On by default. Writes host.name on the resource of every export: what gethostname() answers, the machine or the
      * container that served the request, WP-CLI runs included. The environment cannot say it where every host of a
-     * site reads the same file: this is the one resource attribute that differs between them. False writes none. A
+     * site reads the same file, and the identity that differs between them is a hash. False writes none. A
      * non-empty host.name set in OTEL_RESOURCE_ATTRIBUTES wins, without a line: the environment decides. When
      * gethostname() is disabled or fails nothing is written, and one warning says so only to a site that called this
      * with true. With no identity (withServiceInstance()), it gives each host its own series. After the SDK's host

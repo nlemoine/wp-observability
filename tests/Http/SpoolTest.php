@@ -558,6 +558,25 @@ final class SpoolTest extends WebTestCase
     }
 
     /**
+     * With the identity alone off, host.name still tells the two hosts' resources apart: the drain keeps a series per
+     * host, two points in a window both served, and no point adds the two hosts up.
+     */
+    #[Test]
+    public function twoServersOnOneRedisWithTheIdentityOffStayApartByTheirHostName(): void
+    {
+        $isShared = static fn (array $windows): bool => \array_filter($windows[''] ?? [], static fn (array $counts): bool => \count($counts) === 2) !== [];
+
+        [$traceId, $requests] = $this->sendToBothServers(['no-instance'], $isShared);
+
+        $this->assertSame(['' => self::NGINX_REQUESTS + self::APACHE_REQUESTS], self::getCountsByIdentity($requests, $traceId), 'no identity, every request counted');
+        $windows = $this->getCountsByWindow($requests, $traceId);
+        $this->assertLessThanOrEqual(self::NGINX_REQUESTS, self::getLargestCount($windows), 'no point holds both hosts\' requests');
+        foreach ($windows[''] as $start => $counts) {
+            $this->assertLessThanOrEqual(2, \count($counts), 'a point per host at most in the window ' . $start);
+        }
+    }
+
+    /**
      * The same with the identity and host.name off: the two hosts' resources are equal, and the one drain adds their
      * points up into one series, a point per window, as its only writer. A point counting more than nginx's requests
      * holds Apache's too. With the identity alone off, host.name would still keep the two hosts apart.

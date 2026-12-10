@@ -116,10 +116,11 @@ use Psr\Log\LoggerInterface;
  * startDrain() for a boot that records nothing, in an order written there, and a line a boot may have to say is data
  * that Bootstrap says. Four exceptions: getTracer() starts the
  * root span of the tracer it builds; getCollectors() queues the collectors, in their order, in the registry it builds
- * (nothing runs before attach()); getShipper() gives the site's spool the logger of withLogger(); and the identity's
- * read of the host name and the process id runs in its own Rescue, as the header does, which logs a failed read where
- * it happens: at the first call of getServiceInstanceWarning() or of an exporter's method, whichever comes first. Any
- * other failure is the boot's: it is thrown to start().
+ * (nothing runs before attach()); getShipper() gives the site's spool the logger of withLogger(); and the read of
+ * the host name, for host.name and for the identity, and the identity's read of the process id each run in their own
+ * Rescue, as the header does, which logs a failed read where it happens: at the first call of
+ * getServiceInstanceWarning(), of getHostNameWarning() for a site that asked for the name, or of an exporter's method,
+ * whichever comes first. Any other failure is the boot's: it is thrown to start().
  *
  * @internal built by Bootstrap's boot
  */

@@ -94,10 +94,11 @@ The resource is the same on every span, log record and metric of a request. It c
 
 - A non-empty `host.name` in `OTEL_RESOURCE_ATTRIBUTES` wins.
 - `withHostName(false)` writes none.
-- When `gethostname()` is disabled or fails, none is written. Only a site that called `withHostName()` is told, with one warning:
+- When `gethostname()` is disabled, fails or answers an empty name, none is written. Only a site that called `withHostName()` is told, with one warning:
 
 ```
 [wp-observability] Bootstrap::withHostName() is ignored: the host name cannot be read (gethostname() is disabled or failed), so no host.name is added.
 ```
 
-- For the spool's drain and for a Collector, a metric series is one resource: `host.name` keeps each host's points apart, as the identity already does where it is on. To add the hosts of a site up in one set of series, turn both off ([With a spool](metrics.md#with-a-spool)).
+- A `gethostname()` that fails also raises PHP's own warning, at each boot that exports. The package does not silence it.
+- For the spool's drain and for a Collector, a metric series is one resource: `host.name` keeps each host's points apart, as the identity already does where it is on. Hosts that share one spool on Redis add up in one set of series only with both off ([With a spool](metrics.md#with-a-spool)). Without a spool, keep the [identity](metrics.md#one-identity-per-php-worker) on: it is what keeps the points of concurrent PHP workers from being lost.
