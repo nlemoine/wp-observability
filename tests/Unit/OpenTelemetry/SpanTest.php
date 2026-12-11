@@ -18,6 +18,7 @@ use n5s\WpObservability\OpenTelemetry\TracerProvider;
 use n5s\WpObservability\Phase\Marks;
 use n5s\WpObservability\Rescue;
 use n5s\WpObservability\Tests\Fixtures\OpenTelemetry\ThrowingSpan;
+use n5s\WpObservability\Tests\Support\Memory;
 use n5s\WpObservability\Tests\Support\OpenTelemetryState;
 use n5s\WpObservability\Tests\Support\RecordingProcessor;
 use n5s\WpObservability\Tests\Support\SensitiveAttributes;
@@ -1036,6 +1037,7 @@ final class SpanTest extends TestCase
         $warm->addEvent('event', ['values' => [\str_repeat('w', 3000)]]);
         $this->clock->advance(2 * self::MS);
         $warm->end();
+        Memory::prepareMeasure();
         $before = \memory_get_usage();
         $span = $tracer->spanBuilder('released')->startSpan();
         for ($index = 0; $index < 4; ++$index) {
