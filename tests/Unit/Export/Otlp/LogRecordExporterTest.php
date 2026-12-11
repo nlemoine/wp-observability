@@ -13,6 +13,7 @@ use n5s\WpObservability\Export\Otlp\TransportInterface;
 use n5s\WpObservability\Logs\LogRecord;
 use n5s\WpObservability\Logs\Severity;
 use n5s\WpObservability\Rescue;
+use n5s\WpObservability\Tests\Support\Memory;
 use n5s\WpObservability\Tests\Support\RecordingTransport;
 use n5s\WpObservability\Trace\Attributes;
 use n5s\WpObservability\Trace\ExceptionData;
@@ -564,16 +565,8 @@ final class LogRecordExporterTest extends TestCase
             for ($index = 0; $index < 2048; ++$index) {
                 $exporter->onEmit($this->record((string) $index, attributes: ['index' => $index]));
             }
-            // PHP's table of live objects doubles when their count passes a power of two (512 KiB more at 65,536
-            // objects, 2 MiB at 262,144), and a doubling during the flush would be read as held memory. Objects made
-            // and let go here leave the table the room the flush's copies take.
-            $spare = [];
-            for ($index = 0; $index < 4 * 2048; ++$index) {
-                $spare[] = new \stdClass();
-            }
-            unset($spare);
-            // The cycles earlier tests left are collected first, as LogsConverterTest's measures do.
-            \gc_collect_cycles();
+            // Room for the flush's copies in PHP's table of objects.
+            Memory::prepareMeasure(4 * 2048);
             $before = \memory_get_usage();
             $transport->addResponse(static function (string $payload) use (&$held, $before, $batchSize): null {
                 $held[$batchSize] = \memory_get_usage() - $before - \strlen($payload);
