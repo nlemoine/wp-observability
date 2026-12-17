@@ -19,6 +19,7 @@ SDKs change often: check a recipe against the version you run.
 | [Dash0](#dash0) | meta, then header | none | link (log records) | ids attached anyway |
 | [Elastic RUM](#elastic-rum) | init options | pass the ids to `init()` | parent | page load recorded anyway |
 | [Datadog](#datadog) | its own `dd-trace-*` metas | write them | link (one event) | ids attached anyway |
+| [OpenObserve](#openobserve) | its own `o2-trace-*` metas | write them | link (one event); fetch and XHR: parent | ids attached anyway |
 | [New Relic, PostHog](#new-relic-and-posthog) | nothing | add an attribute | tag | n/a |
 | [OpenTelemetry browser SDK, Elastic EDOT Browser](#opentelemetry-browser-sdk) | nothing yet | none possible | none | n/a |
 
@@ -163,6 +164,33 @@ if (context) {
 
 The low 64 bits in decimal is how the SDK writes its own ids, not a documented rule for traces received over OTLP: check the join on your account. The time is the browser's, so the two-minute check no longer catches a header a cache froze.
 
+## OpenObserve
+
+OpenObserve's browser SDK (`@openobserve/browser-rum`) is built on Datadog's and reads only its own metas, `o2-trace-id` and `o2-trace-time`. Unlike Datadog it takes the trace id as is, in hex. It drops a context older than two minutes and gives the id to the navigation resource only. Write both metas before the SDK:
+
+```js
+var context = readTraceparent();
+if (context) {
+  [['o2-trace-id', context.traceId], ['o2-trace-time', String(Date.now())]].forEach(function (pair) {
+    var meta = document.createElement('meta');
+    meta.name = pair[0];
+    meta.content = pair[1];
+    document.head.appendChild(meta);
+  });
+}
+```
+
+With the server traces sent to OpenObserve too, the page load's resource and the request share the trace id. The time is the browser's, so the two-minute check no longer catches a header a cache froze.
+
+Calls the page makes to the site with `fetch()` or `XMLHttpRequest` can join as children: list the site in `allowedTracingUrls` with the `tracecontext` propagator, and each call sends a `traceparent` header the package reads ([What the site reads](propagation.md#what-the-site-reads)):
+
+```js
+O2_RUM.init({
+  // your other options
+  allowedTracingUrls: [{ match: location.origin, propagatorTypes: ['tracecontext'] }],
+});
+```
+
 ## New Relic and PostHog
 
 Neither reads a server context. Add the trace id as an event attribute, right after the SDK's snippet:
@@ -250,6 +278,7 @@ One line each, from the SDK's source. `name` is `readTransactionName()`, and eac
 
 - Elastic RUM: `if (name) { config.pageLoadTransactionName = name; }` before `elasticApm.init(config)`.
 - Datadog: `if (name) { DD_RUM.setViewName(name); }`, the view's name.
+- OpenObserve: `if (name) { O2_RUM.setViewName(name); }`, the view's name.
 - New Relic: `if (name) { newrelic.setPageViewName(name); }`, before the `load` event.
 - Grafana Faro: `pageTracking: name ? { page: { id: name } } : undefined` in the `initializeFaro()` options; `page.id` is how Faro groups pages.
 - OpenTelemetry JS document-load: `applyCustomAttributesOnSpan: { documentLoad: function (span) { if (name) { span.setAttribute('wp.transaction.name', name); } } }`. The span keeps its fixed `documentLoad` name.
