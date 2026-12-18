@@ -12,11 +12,11 @@ OpenTelemetry traces, metrics and logs for WordPress, sent to any OTLP backend. 
 
 - Traces: one root span per request, named after what WordPress served (`GET single.post`, `GET /wp/v2/posts/{id}`, `wp post list`), the chain of WordPress phases, and on exported traces the outgoing HTTP calls, plugin loads, theme and block rendering, and a sample of SQL queries, each attributed to the plugin, theme or core code that caused it.
 - Errors: PHP errors, uncaught exceptions and fatal errors become log records and span events, without changing what the site shows or logs.
-- Logs: a PSR-3 logger, a Monolog handler and a WordPress action, plus [log channels](docs/log-channels.md) for the failures WordPress reports without a PHP error (failed queries, HTTP calls, mails, cron, REST, updates).
+- Logs: a PSR-3 logger, a Monolog handler and a WordPress action, plus [log channels](https://wp-observability.n5s.dev/log-channels/) for the failures WordPress reports without a PHP error (failed queries, HTTP calls, mails, cron, REST, updates).
 - Metrics (opt-in): request duration, peak memory, CPU time, query and cache counts, outgoing-call and SQL durations, and your own counters and histograms.
 - Your own code: spans, logs and metrics through a PHP API, WordPress actions for plugins that cannot require the package, or the OpenTelemetry API.
 - Propagation: incoming and outgoing W3C `traceparent`, so services the site calls join its trace, and the trace context handed to the browser.
-- Export: OTLP/JSON over HTTP to any OpenTelemetry Collector or backend, after the response is sent where PHP allows it, with batching, retries and gzip. A [spool](docs/spool.md) (local files or Redis) takes the export out of the request on hosts that cannot run a Collector.
+- Export: OTLP/JSON over HTTP to any OpenTelemetry Collector or backend, after the response is sent where PHP allows it, with batching, retries and gzip. A [spool](https://wp-observability.n5s.dev/spool/) (local files or Redis) takes the export out of the request on hosts that cannot run a Collector.
 - Failure containment: a failure of the package never reaches the site; it goes to your PSR-3 logger.
 
 A front request on a classic theme, exported with SQL detail (shortened):
@@ -93,7 +93,7 @@ Bootstrap::fromEnvironment()
 
 Without any endpoint, `withServerTiming()` alone shows the phases of each page in the browser's devtools for administrators.
 
-Configuration comes from the standard `OTEL_*` environment variables (sampling, headers, timeouts, compression, metrics) and from the builder's `with*()` methods: see [Configuration](docs/configuration.md). Under PHP-FPM the export runs after the response is sent; under mod_php the visitor waits for it, which [End of request](docs/end-of-request.md) explains, with the ways around it.
+Configuration comes from the standard `OTEL_*` environment variables (sampling, headers, timeouts, compression, metrics) and from the builder's `with*()` methods: see [Configuration](https://wp-observability.n5s.dev/configuration/). Under PHP-FPM the export runs after the response is sent; under mod_php the visitor waits for it, which [End of request](https://wp-observability.n5s.dev/end-of-request/) explains, with the ways around it.
 
 Your own code then records through `Observability::get()`, which does nothing when the package is off:
 
@@ -110,12 +110,12 @@ The documentation lives at [wp-observability.n5s.dev](https://wp-observability.n
 
 ## Not supported
 
-- Spans for hooks, transients and object cache calls, or for HTTP calls made outside the WordPress HTTP API. Your own code or the [OpenTelemetry bridge](docs/opentelemetry.md) can record them.
+- Spans for hooks, transients and object cache calls, or for HTTP calls made outside the WordPress HTTP API. Your own code or the [OpenTelemetry bridge](https://wp-observability.n5s.dev/opentelemetry/) can record them.
 - Returned rows and full backtraces on SQL spans.
 - Protobuf export: the package sends OTLP/JSON over HTTP only.
 - Gauges, up-down counters and observable instruments among your own metrics: counters and histograms only.
-- Trusting an incoming `traceparent` from some callers only. Any client can join a trace and, under a parent-based sampler, force its export: choose a sampler that is not parent-based, or `OTEL_PROPAGATORS=none` ([Trace propagation](docs/propagation.md)).
-- Remembering a failed endpoint from one request to the next. Export to a [Collector](docs/collector.md) on the same host, or use the [spool](docs/spool.md).
+- Trusting an incoming `traceparent` from some callers only. Any client can join a trace and, under a parent-based sampler, force its export: choose a sampler that is not parent-based, or `OTEL_PROPAGATORS=none` ([Trace propagation](https://wp-observability.n5s.dev/propagation/)).
+- Remembering a failed endpoint from one request to the next. Export to a [Collector](https://wp-observability.n5s.dev/collector/) on the same host, or use the [spool](https://wp-observability.n5s.dev/spool/).
 - Spool stores other than local files and a single Redis server. WP-CLI runs always send directly.
 - Classic (non-Composer) WordPress installs.
 
