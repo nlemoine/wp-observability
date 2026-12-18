@@ -11,10 +11,11 @@
       "defaultCollapsed": false
     },
     "optionsMenu": {
-      "position": "sidebar-top",
+      "position": "header",
       "components": {
         "search": true,
-        "themeSwitch": true
+        "themeSwitch": true,
+        "sponsor": "https://github.com/sponsors/nlemoine"
       }
     }
   },
@@ -27,7 +28,7 @@
   "navigation": [
     {
       "title": "Getting started",
-      "collapsible": false,
+      "collapsible": true,
       "children": [
         {
           "title": "Overview",
@@ -41,7 +42,7 @@
     },
     {
       "title": "Reading a trace",
-      "collapsible": false,
+      "collapsible": true,
       "children": [
         {
           "title": "Root span",
@@ -59,7 +60,7 @@
     },
     {
       "title": "Errors and logs",
-      "collapsible": false,
+      "collapsible": true,
       "children": [
         {
           "title": "Errors",
@@ -77,7 +78,7 @@
     },
     {
       "title": "Metrics",
-      "collapsible": false,
+      "collapsible": true,
       "children": [
         {
           "title": "Metrics",
@@ -87,7 +88,7 @@
     },
     {
       "title": "Instrumentation",
-      "collapsible": false,
+      "collapsible": true,
       "children": [
         {
           "title": "Instrumenting your own code",
@@ -101,7 +102,7 @@
     },
     {
       "title": "Browser",
-      "collapsible": false,
+      "collapsible": true,
       "children": [
         {
           "title": "Browser trace context",
@@ -115,7 +116,7 @@
     },
     {
       "title": "Runtime",
-      "collapsible": false,
+      "collapsible": true,
       "children": [
         {
           "title": "WP-CLI",
@@ -148,6 +149,7 @@
     "git": {
       "repo": "https://github.com/nlemoine/wp-observability",
       "branch": "main"
-    }
+    },
+    "ai": false
   }
 }
