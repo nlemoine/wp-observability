@@ -17,6 +17,24 @@
         "themeSwitch": true,
         "sponsor": "https://github.com/sponsors/nlemoine"
       }
+    },
+    "menubar": {
+      "position": "top",
+      "left": [],
+      "right": [
+        {
+          "text": "GitHub",
+          "url": "external:https://github.com/nlemoine/wp-observability"
+        },
+        {
+          "text": "Packagist",
+          "url": "external:https://packagist.org/packages/n5s/wp-observability"
+        },
+        {
+          "text": "Changelog",
+          "url": "external:https://github.com/nlemoine/wp-observability/blob/main/CHANGELOG.md"
+        }
+      ]
     }
   },
   "theme": {
