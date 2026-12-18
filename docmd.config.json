@@ -22,7 +22,10 @@
   "theme": {
     "name": "default",
     "appearance": "system",
-    "codeHighlight": true
+    "codeHighlight": true,
+    "customJs": [
+      "/assets/js/screenshots.js"
+    ]
   },
   "autoTitleFromH1": true,
   "navigation": [
@@ -141,6 +144,40 @@
         {
           "title": "Spool",
           "path": "/spool/"
+        }
+      ]
+    },
+    {
+      "title": "Backends",
+      "collapsible": true,
+      "children": [
+        {
+          "title": "Better Stack",
+          "path": "/backends/betterstack/"
+        },
+        {
+          "title": "Grafana",
+          "path": "/backends/grafana/"
+        },
+        {
+          "title": "Honeycomb",
+          "path": "/backends/honeycomb/"
+        },
+        {
+          "title": "New Relic",
+          "path": "/backends/newrelic/"
+        },
+        {
+          "title": "OpenObserve",
+          "path": "/backends/openobserve/"
+        },
+        {
+          "title": "Sentry",
+          "path": "/backends/sentry/"
+        },
+        {
+          "title": "SigNoz",
+          "path": "/backends/signoz/"
         }
       ]
     }

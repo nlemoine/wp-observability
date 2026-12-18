@@ -115,6 +115,7 @@ The full reference lives in [`docs/`](docs/README.md), also published at [wp-obs
 - Instrumentation: [Instrumenting your own code](docs/instrumentation.md), [OpenTelemetry bridge](docs/opentelemetry.md).
 - Browser: [Browser trace context](docs/browser.md), [Browser SDK recipes](docs/browser-sdks.md).
 - Runtime: [WP-CLI](docs/wp-cli.md), [Trace propagation](docs/propagation.md), [Server-Timing](docs/server-timing.md), [End of request](docs/end-of-request.md), [OpenTelemetry Collector](docs/collector.md), [Spool](docs/spool.md).
+- Backends: [Better Stack](docs/backends/betterstack.md), [Grafana](docs/backends/grafana.md), [Honeycomb](docs/backends/honeycomb.md), [New Relic](docs/backends/newrelic.md), [OpenObserve](docs/backends/openobserve.md), [Sentry](docs/backends/sentry.md), [SigNoz](docs/backends/signoz.md): setup and screenshots.
 
 ## Not supported
 
