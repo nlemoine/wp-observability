@@ -27,8 +27,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
- * The real log_query_custom_data filter. The SQLite drop-in bundled with the test install, 2.1.15, never calls
- * wpdb::log_query() itself (it does from 2.2.0 on), so the tests do; what they log is taken back out of $wpdb->queries.
+ * The real log_query_custom_data filter. SAVEQUERIES is not defined in the test process, where it would stay for every
+ * later test, so wpdb logs no query itself and the tests do; what they log is taken back out of $wpdb->queries.
+ * WpSettingsRequestTest reads the queries WordPress logs, in a child process.
  */
 final class SqlCollectorTest extends TestCase
 {
@@ -207,13 +208,13 @@ final class SqlCollectorTest extends TestCase
     }
 
     /**
-     * The bundled SQLite drop-in runs a query without wpdb::log_query(): no point and no span, the documented limit of
-     * the drop-in before 2.2.0.
+     * Without SAVEQUERIES, wpdb runs a query without log_query(): no point and no span.
      */
     #[Test]
-    public function aQueryTheBundledSqliteDropInRunsGivesNoPoint(): void
+    public function aQueryRunWithoutSavequeriesGivesNoPoint(): void
     {
         global $wpdb;
+        $this->assertFalse(\defined('SAVEQUERIES') && \constant('SAVEQUERIES'));
         $this->register(hasMeter: true);
 
         $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->posts}");
