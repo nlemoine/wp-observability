@@ -41,9 +41,9 @@ final class ConstantsTest extends TestCase
     /**
      * define() cannot be undone, so the constants are defined in a child PHP process that loads the
      * Composer autoloader only. Not #[RunInSeparateProcess]: its child loads the configured bootstrap,
-     * and under Mantle WordPress's PHP 8.5 deprecations on stderr fail the test. The child defines the
-     * constants one at a time and snapshots after each define, so every constant is pinned to its own
-     * property: a swapped or duplicated name changes which property turns true at that step.
+     * Mantle and WordPress included. The child defines the constants one at a time and snapshots after
+     * each define, so every constant is pinned to its own property: a swapped or duplicated name changes
+     * which property turns true at that step.
      */
     #[Test]
     public function everyDefinedConstantIsRead(): void

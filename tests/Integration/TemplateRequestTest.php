@@ -71,19 +71,6 @@ final class TemplateRequestTest extends TestCase
         \do_action(TestBoundary::HOOK); // the end of wp_loaded: the neutral stretch opens
     }
 
-    /**
-     * The feed body is not under test, and the feed templates call header() directly: once PHP 8.5's
-     * SQLite deprecations have been printed, that warns "headers already sent" and PHPUnit fails on warnings.
-     */
-    private function skipFeedTemplates(string ...$feeds): void
-    {
-        foreach ($feeds as $feed) {
-            \remove_all_actions('do_feed_' . $feed);
-            \add_action('do_feed_' . $feed, static function (): void {
-            });
-        }
-    }
-
     private function matchedRule(): string
     {
         $wp = $GLOBALS['wp'] ?? null;
@@ -385,8 +372,6 @@ final class TemplateRequestTest extends TestCase
     {
         self::factory()->post->create();
 
-        $this->skipFeedTemplates('atom');
-
         // Not /feed/rss2/: rss2 is the default feed and redirect_canonical() sends it to /feed/ with a 301.
         $this->get('/feed/atom/')->assertOk();
 
@@ -401,8 +386,6 @@ final class TemplateRequestTest extends TestCase
     {
         self::factory()->post->create();
 
-        $this->skipFeedTemplates('atom');
-
         $this->get('/?feed=_atom')->assertOk();
 
         $this->assertSame('GET feed.atom', $this->tracer->getRootSpan()->getName());
@@ -412,8 +395,6 @@ final class TemplateRequestTest extends TestCase
     public function theDefaultFeedHasNoType(): void
     {
         self::factory()->post->create();
-
-        $this->skipFeedTemplates('rss2');
 
         $this->get('/feed/')->assertOk();
 
