@@ -1990,9 +1990,8 @@ final class SqlCollectorTest extends TestCase // phpcs:ignore Syde.Classes.Prope
 
     /**
      * In a child PHP process: mysqli keeps the last connection error for the process, and later tests would read it.
-     * Not #[RunInSeparateProcess]: its child loads the configured bootstrap, and under Mantle WordPress's PHP 8.5
-     * deprecations on stderr fail the test. Not -n either: where mysqli is a shared extension (setup-php, Ubuntu's
-     * packages) the child would lose it.
+     * Not #[RunInSeparateProcess]: its child loads the configured bootstrap, Mantle and WordPress included. Not -n
+     * either: where mysqli is a shared extension (setup-php, Ubuntu's packages) the child would lose it.
      */
     #[Test]
     public function theDefaultReaderAsksMysqli(): void

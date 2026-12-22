@@ -1,5 +1,3 @@
-// Run Infection on PHP 8.4: under 8.5 the sqlite integration plugin writes PDO deprecations to
-// STDERR and Infection aborts its initial test run.
 {
     $schema: "vendor/infection/infection/resources/schema.json",
     source: {

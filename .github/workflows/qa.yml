@@ -234,8 +234,6 @@ jobs:
   # annotations. The full run is a local pass (composer infection).
   # infection:diff diffs against origin/$GITHUB_BASE_REF, the pull
   # request's base branch, and mutates covered lines only.
-  # Pinned to PHP 8.4: on 8.5 the sqlite plugin writes deprecations to
-  # STDERR during the initial test run and Infection aborts.
   mutation-tests:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
