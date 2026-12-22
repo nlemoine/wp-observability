@@ -30,10 +30,12 @@ final class WpSettingsRequestTest extends TestCase
     {
         parent::setUp();
         $this->root = \dirname(__DIR__, 2);
-        $this->database = $this->root . '/tmp/wordpress/wp-content/database/.ht.sqlite';
-        if (!\is_file($this->database)) {
+        // Where the drop-in put it: a directory with a random name, since SQLite Database Integration 3.1.
+        $database = \defined('DB_PATH') ? \constant('DB_PATH') : null;
+        if (!\is_string($database) || !\is_file($database)) {
             self::fail('tmp/wordpress is missing: run this test through the Mantle bootstrap (composer test), which installs WordPress there.');
         }
+        $this->database = $database;
         $this->content = \sys_get_temp_dir() . '/wpobs-wp-settings-' . \bin2hex(\random_bytes(4));
         foreach (['/database', '/mu-plugins', '/plugins'] as $directory) {
             \mkdir($this->content . $directory, 0777, true); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- a test's temporary directory, not a WordPress file.
@@ -41,10 +43,10 @@ final class WpSettingsRequestTest extends TestCase
         // The real path, as PHP names the files it includes: core's recovery mode compares an error's file with
         // WP_PLUGIN_DIR, and the system's temporary directory may be a link (macOS).
         $this->content = (string) \realpath($this->content);
-        \copy($this->database, $this->content . '/database/.ht.sqlite');
+        $this->copyDatabase();
         $this->write('db.php', \sprintf(
-            "<?php\ndefine('DB_DIR', %s);\ndefine('DB_FILE', '.ht.sqlite');\nrequire %s;\n",
-            \var_export($this->content . '/database/', true), // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export -- writes a PHP literal.
+            "<?php\ndefine('DB_PATH', %s);\nrequire %s;\n",
+            \var_export($this->content . '/database/.ht.sqlite', true), // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export -- writes a PHP literal.
             \var_export($this->root . '/tmp/wordpress/wp-content/db.php', true), // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export -- writes a PHP literal.
         ));
         // An empty theme under the name of each installed one: the copied database's active theme among them.
@@ -78,6 +80,25 @@ final class WpSettingsRequestTest extends TestCase
         parent::tearDown();
     }
 
+    /**
+     * A fresh copy of the test install's database, with its write-ahead log: this process keeps the database open, so
+     * what it committed last may only be there. A log left by an earlier request belongs to the copy it replaces.
+     */
+    private function copyDatabase(): void
+    {
+        $copy = $this->content . '/database/.ht.sqlite';
+        foreach (['', '-wal', '-shm'] as $suffix) {
+            if (\is_file($copy . $suffix)) {
+                \unlink($copy . $suffix); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- a test's temporary directory, not a WordPress file.
+            }
+        }
+        foreach (['', '-wal'] as $suffix) {
+            if (\is_file($this->database . $suffix)) {
+                \copy($this->database . $suffix, $copy . $suffix);
+            }
+        }
+    }
+
     private function write(string $file, string $contents): void
     {
         $path = $this->content . '/' . $file;
@@ -109,8 +130,8 @@ final class WpSettingsRequestTest extends TestCase
             [...$env, 'XDEBUG_MODE' => 'off'],
         );
         $this->assertSame(0, $exitCode, $errors . $output);
-        // A warning from the package's own code reaching PHP: a failure the package did not contain. PHP 8.5's SQLite
-        // deprecations and notices about plugins listed in the copied database land here too, and are accepted.
+        // A warning from the package's own code reaching PHP: a failure the package did not contain. Notices about
+        // plugins listed in the copied database land here too, and are accepted.
         $this->assertStringNotContainsString($this->root . '/src/', $errors, 'no uncontained package warning');
         $spans = [];
         $probes = [];
@@ -202,24 +223,6 @@ final class WpSettingsRequestTest extends TestCase
     }
 
     /**
-     * WP::query_posts() logging the main query as a MySQL wpdb does: the SQLite drop-in bypasses wpdb::log_query(), so a
-     * must-use plugin calls it from posts_results with the main query's SQL and no duration.
-     */
-    private function logMainQuery(): void
-    {
-        $this->write('mu-plugins/log-main-query.php', <<<'PHP'
-            <?php
-            add_filter('posts_results', static function (array $posts, WP_Query $query): array {
-                if ($query->is_main_query()) {
-                    $GLOBALS['wpdb']->log_query($query->request, 0.0, 'WP_Query->get_posts', microtime(true), []);
-                }
-
-                return $posts;
-            }, 10, 2);
-            PHP);
-    }
-
-    /**
      * @param list<array<string, mixed>> $spans
      * @return list<array<string, mixed>> the SQL spans
      */
@@ -232,7 +235,6 @@ final class WpSettingsRequestTest extends TestCase
     public function aFrontRequestHasItsSubPhasesUnderItsPhasesAndTheMainQueryInWpQuery(): void
     {
         $this->mustUsePlugins();
-        $this->logMainQuery();
 
         [$spans] = $this->load(['front', 'sql']);
 
@@ -242,9 +244,9 @@ final class WpSettingsRequestTest extends TestCase
         $include = $this->assertSubPhase($spans, 'wp.template_include', 'wp.template');
         $this->assertSame($this->span($spans, 'wp.template')['start'], $this->span($spans, 'wp.main')['end']);
         $this->assertSame($redirect['end'], $include['start'], 'the resolution starts where template_redirect ends');
-        $queries = $this->queries($spans);
-        $this->assertCount(1, $queries, 'the main query, logged by the must-use plugin');
-        $this->assertSame($this->span($spans, 'wp.query')['span_id'], $queries[0]['parent_span_id'], 'the main query lands in wp.query');
+        $query = $this->span($spans, 'wp.query')['span_id'];
+        $queries = \array_filter($this->queries($spans), static fn (array $span): bool => $span['parent_span_id'] === $query);
+        $this->assertContains('SELECT wptests_posts', $this->names(\array_values($queries)), 'the main query lands in wp.query');
     }
 
     #[Test]
@@ -575,7 +577,7 @@ final class WpSettingsRequestTest extends TestCase
      */
     private function request(array $flags, string $uri = '/'): array
     {
-        \copy($this->database, $this->content . '/database/.ht.sqlite');
+        $this->copyDatabase();
         [$exitCode, $output, $errors] = Process::run(
             [\PHP_BINARY, '-d', 'display_errors=stderr', $this->root . '/tests/fixtures/wp-settings/wp-config.php', $this->content, \implode(',', ['records', ...$flags]), $uri],
             [...\getenv(), 'XDEBUG_MODE' => 'off'],
@@ -662,7 +664,7 @@ final class WpSettingsRequestTest extends TestCase
      */
     private function assertFailedWith(array $run, string $type, string $body, array $component): void
     {
-        // PHP 8.5 adds the SQLite drop-in's deprecations, which WP_DEBUG reports: the request's one error at 17 or above.
+        // The request's one error at 17 or above.
         $records = \array_values(\array_filter($this->events($run, 'record'), static fn (array $record): bool => $record['severity'] >= 17));
         $this->assertCount(1, $records, (string) \json_encode($this->events($run, 'record')));
         $this->assertSame([21, $type], [$records[0]['severity'], $records[0]['type']]);
