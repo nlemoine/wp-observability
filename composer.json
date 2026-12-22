@@ -22,6 +22,12 @@
             "homepage": "https://n5s.dev/"
         }
     ],
+    "funding": [
+        {
+            "type": "github",
+            "url": "https://github.com/sponsors/nlemoine"
+        }
+    ],
     "require": {
         "php": ">=8.3",
         "n5s/wp-hook-kit": "^1.0",
